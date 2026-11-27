@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 jobs:
-  scala-test-and-demo:
+  test-and-demo:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +15,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: 'sbt'
+          cache: sbt
       - uses: sbt/setup-sbt@v1
-      - name: Run Red-Team Fuzzer tests and Wargame CLI audit
-        run: sbt "test" "run demo"
+      - name: Compile, test, run Red-Team Fuzzer & Audit CLI
+        run: |
+          sbt "test" "run demo" "run audit-file examples/hardened_escrow.es --fail-on-error --sarif target/hardened.sarif"

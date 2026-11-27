@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ergo Red-Team Lab — 25-Mutator eUTXO Fuzzer &amp; Security Wargame</title>
+  <title>Ergo Red-Team Lab — Drop-In ErgoScript Auditor, SARIF CLI &amp; 25-Mutator Wargame</title>
   <style>
     :root {
       --bg: #12090d; --panel: #1c1016; --panel2: #24141d; --border: #472333;
@@ -19,7 +19,7 @@
     .badge.green { background: rgba(34,197,94,0.16); color: #bbf7d0; border-color: rgba(34,197,94,0.45); }
     .badge.cyan { background: rgba(56,189,248,0.15); color: #bae6fd; border-color: rgba(56,189,248,0.45); }
     h1 { margin: 0 0 6px; font-size: 28px; }
-    .sub { color: var(--muted); margin: 0; max-width: 840px; }
+    .sub { color: var(--muted); margin: 0; max-width: 860px; }
     .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
     .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
     .metric .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
@@ -31,18 +31,21 @@
     .ctf-btn { background: var(--panel); color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer; font-size: 13px; }
     .ctf-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-    .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
     .card h2, .card h3 { margin-top: 0; }
-    code, pre { font-family: var(--mono); font-size: 12.2px; }
+    code, pre, textarea { font-family: var(--mono); font-size: 12.2px; }
     pre { background: #0c0508; border: 1px solid #381a27; border-radius: 10px; padding: 12px; overflow-x: auto; white-space: pre-wrap; }
+    textarea { width: 100%; min-height: 190px; background: #0c0508; color: #fceef3; border: 1px solid #592b3f; border-radius: 10px; padding: 12px; resize: vertical; line-height: 1.45; }
     .btn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 800; cursor: pointer; font-size: 13px; }
     .btn.ok { background: var(--ok); color: #052e16; }
+    .btn.cyan { background: var(--cyan); color: #051324; }
     .btn.sec { background: #3d1e2c; color: var(--text); }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
     .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
     .pill.breach { background: rgba(239,68,68,0.22); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); }
+    .pill.warn { background: rgba(245,158,11,0.2); color: #fde68a; border: 1px solid rgba(245,158,11,0.5); }
     .pill.safe { background: rgba(34,197,94,0.2); color: #86efac; border: 1px solid rgba(34,197,94,0.5); }
-    .mut-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-bottom: 1px solid #381a27; font-size: 13px; }
+    .mut-row { display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 10px; border-bottom: 1px solid #381a27; font-size: 13px; gap: 10px; }
     .mut-row:last-child { border-bottom: none; }
     footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 18px; border-top: 1px solid var(--border); }
     a { color: var(--cyan); text-decoration: none; }
@@ -52,24 +55,49 @@
 <header>
   <div class="wrap">
     <div class="badges">
-      <span class="badge">25 Real eUTXO Mutators on sigma-state 6.0.3</span>
-      <span class="badge green">6/6 Hardened = 100.0% Score</span>
+      <span class="badge">v0.2.0 Drop-In Audit CLI + SARIF 2.1.0</span>
+      <span class="badge green">25 Real eUTXO Mutators · 10 Static Rules</span>
       <span class="badge cyan">6/6 Byte-for-Byte on ergo-6.0.3.jar</span>
     </div>
-    <h1>Ergo Red-Team Lab — Interactive eUTXO Security Wargame</h1>
+    <h1>Ergo Red-Team Lab — Audit Your Own ErgoScript + 25-Mutator Wargame</h1>
     <p class="sub">
-      Inspect 6 real ErgoScript vulnerabilities that pass happy-path tests, launch the 25-mutator Red-Team Fuzzer to expose every breach, then switch to the Hardened Sigma v6 contract and watch the score jump to <strong>100.0%</strong>!
+      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side static auditing across all 10 <code>ERGO-SEC</code> rules, export a ready-to-run GitHub Code Scanning SARIF CLI command, or battle-test 6 Vulnerable-vs-Hardened CTF challenges!
     </p>
     <div class="metrics">
-      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">6 eUTXO vulnerability classes</div></div>
-      <div class="metric"><div class="k">Vulnerable CTF Contracts</div><div class="v">6 / 6 Broken</div><div class="s">Scores 25.0% → 92.9%</div></div>
-      <div class="metric"><div class="k">Hardened Counterparts</div><div class="v">6 / 6 · 100%</div><div class="s ok">Zero breaches across battery</div></div>
+      <div class="metric"><div class="k">Drop-In Static Rules</div><div class="v">10 ERGO-SEC</div><div class="s ok">CLI + GitHub SARIF 2.1.0 + HTML</div></div>
+      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">6 real eUTXO vulnerability classes</div></div>
+      <div class="metric"><div class="k">Hardened CTF Score</div><div class="v">6 / 6 · 100%</div><div class="s ok">Zero breaches across battery</div></div>
       <div class="metric"><div class="k">Node Parity</div><div class="v">6 / 6 Exact</div><div class="s ok">Verified on ergo-6.0.3.jar</div></div>
     </div>
   </div>
 </header>
 
 <main>
+  <!-- LIVE PASTE-ANY-ERGOSCRIPT AUDITOR -->
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+      <h2 style="margin:0;">1. Live ErgoScript Static Auditor (Paste Any <code>.es</code> Contract)</h2>
+      <div class="btn-row" style="margin:0;">
+        <button class="btn sec" onclick="loadSample('vuln')">Load Vulnerable Example</button>
+        <button class="btn ok" onclick="loadSample('hard')">Load Hardened Example</button>
+        <button class="btn cyan" onclick="runStaticAudit()">Run 10 ERGO-SEC Rules →</button>
+      </div>
+    </div>
+    <div class="grid2">
+      <div>
+        <textarea id="es-input" oninput="runStaticAudit()"></textarea>
+        <h3 style="margin-top:12px;font-size:14px;">Run Full Sigma v6 Compilation + SARIF 2.1.0 Locally / in GitHub CI</h3>
+        <pre id="cli-snippet">sbt "run audit-file path/to/your_contract.es --sarif report.sarif --report-html report.html --fail-on-error"</pre>
+      </div>
+      <div>
+        <div id="static-badge" style="margin-bottom:10px;"></div>
+        <div id="static-results" style="max-height:310px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6-CTF INTERACTIVE WARGAME -->
+  <h2 style="margin:10px 0 12px;">2. Interactive 25-Mutator eUTXO Security Wargame (6 CTF Pairs)</h2>
   <div id="ctf-nav" class="ctf-nav"></div>
   <div class="grid2">
     <div class="card">
@@ -94,10 +122,65 @@
 </main>
 
 <footer>
-  Open-Source Ergo Security Fuzzer &amp; Wargame · <a href="https://github.com/a-shannon/ergo-redteam-lab">github.com/a-shannon/ergo-redteam-lab</a> · MIT License
+  Open-Source Ergo Security Audit CLI &amp; Wargame · <a href="https://github.com/a-shannon/ergo-redteam-lab">github.com/a-shannon/ergo-redteam-lab</a> · <a href="https://a-shannon.github.io/">All 20 Ergo Sigma v6 Labs</a> · MIT License
 </footer>
 
 <script>
+const SAMPLES = {
+  vuln: `{\n  // Vulnerable example: hoisting crash + unauthenticated oracle + double-satisfaction\n  val mode   = getVar[Long](0).get\n  val oracle = CONTEXT.dataInputs(0)\n  val price  = oracle.R4[Long].get\n  sigmaProp(mode == 1L && price >= 1000L && OUTPUTS(0).value >= 5000000000L)\n}`,
+  hard: `{\n  // Hardened Sigma v6 example — 0 ERRORs, 0 WARNINGs\n  val oracleNftId = fromBase16("1111111111111111111111111111111111111111111111111111111111111111")\n  val sellerHash  = fromBase16("2222222222222222222222222222222222222222222222222222222222222222")\n  val mode        = getVar[Long](0).getOrElse(0L)\n  val ok = if (mode == 1L && CONTEXT.dataInputs.size >= 1 && OUTPUTS.size >= 1) {\n    val oracle = CONTEXT.dataInputs(0)\n    val oAuth  = oracle.tokens.size >= 1 && oracle.tokens(0)._1 == oracleNftId && oracle.tokens(0)._2 == 1L\n    val price  = oracle.R4[Long].getOrElse(0L)\n    val payOut = OUTPUTS(0)\n    oAuth && price >= 1000L &&\n    blake2b256(payOut.propositionBytes) == sellerHash &&\n    payOut.value >= 5000000000L &&\n    payOut.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id\n  } else false\n  sigmaProp(ok)\n}`
+};
+
+function stripComment(l) { const i = l.indexOf('//'); return i >= 0 ? l.slice(0, i) : l; }
+function firstLine(lines, re) {
+  for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) return i + 1;
+  return 1;
+}
+
+function runStaticAudit() {
+  const src = document.getElementById('es-input').value || '';
+  const rawLines = src.replace(/\r\n/g, '\n').split('\n');
+  const cleanLines = rawLines.map(stripComment);
+  const clean = cleanLines.join('\n');
+  const findings = [];
+
+  cleanLines.forEach((l, i) => {
+    if (/getVar\s*\[[^\]]+\]\s*\([^)]+\)\s*\.get\b/.test(l))
+      findings.push({ id: 'ERGO-SEC-001', sev: 'ERROR', line: i + 1, title: 'Unguarded getVar().get Hoisting Trap', fix: 'Use getVar[T](id).getOrElse(safeDefault).' });
+  });
+  if (/dataInputs\s*\(/.test(clean) && !clean.includes('.tokens'))
+    findings.push({ id: 'ERGO-SEC-002', sev: 'ERROR', line: firstLine(cleanLines, /dataInputs\s*\(/), title: 'Unauthenticated CONTEXT.dataInputs Read', fix: 'Verify oracle.tokens(0) == (expectedOracleNftId, 1L).' });
+  if ((/OUTPUTS\s*\(\s*\d+\s*\)\s*\.value/.test(clean) || /OUTPUTS\.exists/.test(clean)) && !clean.includes('SELF.id') && !clean.includes('SELF.tokens') && !clean.includes('SELF.propositionBytes'))
+    findings.push({ id: 'ERGO-SEC-003', sev: 'WARNING', line: firstLine(cleanLines, /OUTPUTS/), title: 'Potential eUTXO Double-Satisfaction', fix: 'Bind payoutOut.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id.' });
+  if (/(OUTPUTS\s*\(\s*0\s*\)\s*\.R[4-9]|succ\s*\.R[4-9])/.test(clean) && clean.includes('SELF.R') && !clean.includes('propositionBytes == SELF.propositionBytes') && !clean.includes('SELF.propositionBytes ==') && !clean.includes('blake2b256(') && !clean.includes('SELF.id'))
+    findings.push({ id: 'ERGO-SEC-004', sev: 'ERROR', line: firstLine(cleanLines, /\.R[4-9]/), title: 'Missing Covenant Script Continuation Check', fix: 'Pin OUTPUTS(0).propositionBytes == SELF.propositionBytes.' });
+  if (/OUTPUTS\s*\(\s*[1-9]\d*\s*\)/.test(clean) && !clean.includes('OUTPUTS.size'))
+    findings.push({ id: 'ERGO-SEC-005', sev: 'WARNING', line: firstLine(cleanLines, /OUTPUTS\s*\(\s*[1-9]/), title: 'Unchecked OUTPUTS(k) Index Access', fix: 'Guard with OUTPUTS.size >= k + 1.' });
+  if (/(sha256|blake2b256)\s*\(/.test(clean) && clean.includes('getVar[Coll[Byte]]') && !clean.includes('.size =='))
+    findings.push({ id: 'ERGO-SEC-006', sev: 'WARNING', line: firstLine(cleanLines, /(sha256|blake2b256)/), title: 'Unbounded Hash Preimage Length', fix: 'Require exact preimage.size == 32 before hashing.' });
+  if (/\.(insert|update|remove)\s*\(/.test(clean) && !clean.includes('enabledOperations') && !clean.includes('nextTree') && !clean.includes('== '))
+    findings.push({ id: 'ERGO-SEC-007', sev: 'WARNING', line: firstLine(cleanLines, /\.(insert|update|remove)/), title: 'Unchecked AvlTree Flags or Continuation', fix: 'Compare full AvlTree equality (succTree == nextTree).' });
+  if (/(refresh|rent|immortal)/i.test(src) && !clean.includes('creationInfo'))
+    findings.push({ id: 'ERGO-SEC-008', sev: 'WARNING', line: firstLine(rawLines, /(refresh|rent|immortal)/i), title: 'Missing EIP-39 Storage-Rent Creation Height Guard', fix: 'Enforce succ.creationInfo._1 >= HEIGHT - 50.' });
+  if (/proveDHTuple\s*\(/.test(clean) && !clean.includes('exp(0.toBigInt)') && !clean.includes('identity'))
+    findings.push({ id: 'ERGO-SEC-009', sev: 'ERROR', line: firstLine(cleanLines, /proveDHTuple/), title: 'Unchecked GroupElement Point-at-Infinity', fix: 'Reject pt == groupGenerator.exp(0.toBigInt).' });
+  cleanLines.forEach((l, i) => {
+    if (/sigmaProp\s*\(\s*true\s*\)/.test(l))
+      findings.push({ id: 'ERGO-SEC-010', sev: 'NOTE', line: i + 1, title: 'Unconditional Trivial sigmaProp(true)', fix: 'Verify branch cannot short-circuit an OR condition.' });
+  });
+
+  const errs = findings.filter(f => f.sev === 'ERROR').length;
+  const warns = findings.filter(f => f.sev === 'WARNING').length;
+  document.getElementById('static-badge').innerHTML = findings.length === 0
+    ? `<span class="pill safe">✔ CLEAN · 0 ERRORs · 0 WARNINGs ACROSS ALL 10 ERGO-SEC RULES</span>`
+    : `<span class="pill ${errs > 0 ? 'breach' : 'warn'}">${errs} ERROR(s) · ${warns} WARNING(s) DETECTED</span>`;
+  document.getElementById('static-results').innerHTML = findings.length === 0
+    ? `<div class="mut-row"><span style="color:#86efac;">No static eUTXO traps found! Ready for Sigma v6 compilation and 25-mutator fuzzing via CLI.</span></div>`
+    : findings.map(f => `<div class="mut-row"><div><strong style="color:${f.sev==='ERROR'?'#fca5a5':f.sev==='WARNING'?'#fde68a':'#7dd3fc'}">[${f.sev}] ${f.id} (L${f.line})</strong> — ${f.title}<br><small style="color:#86efac;">Fix: ${f.fix}</small></div></div>`).join('');
+}
+
+function loadSample(k) { document.getElementById('es-input').value = SAMPLES[k]; runStaticAudit(); }
+
 const CHALLENGES = [
   {
     id: 'CTF-01', name: 'PayoutEscrow', vulnClass: 'eUTXO Double-Satisfaction',
@@ -176,8 +259,7 @@ let curIdx = 0;
 let curMode = 'vuln';
 
 function renderNav() {
-  const nav = document.getElementById('ctf-nav');
-  nav.innerHTML = CHALLENGES.map((c, i) =>
+  document.getElementById('ctf-nav').innerHTML = CHALLENGES.map((c, i) =>
     `<button class="ctf-btn ${i === curIdx ? 'active' : ''}" onclick="pick(${i})">${c.id}: ${c.name}</button>`
   ).join('');
 }
@@ -199,6 +281,8 @@ function render() {
     : c.breaches.map(b => `<div class="mut-row"><span style="color:#86efac;"><strong>✔ BLOCKED:</strong> ${b.split('—')[0]}</span></div>`).join('');
   document.getElementById('audit-note').textContent = c.safeNote;
 }
+
+loadSample('vuln');
 render();
 </script>
 </body>
