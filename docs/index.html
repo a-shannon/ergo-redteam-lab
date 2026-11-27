@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ergo Red-Team Lab — 25-Mutator eUTXO Fuzzer &amp; Security Wargame</title>
+  <style>
+    :root {
+      --bg: #12090d; --panel: #1c1016; --panel2: #24141d; --border: #472333;
+      --text: #fceef3; --muted: #c79eb0; --accent: #ef4444; --ok: #22c55e; --cyan: #38bdf8; --gold: #f59e0b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: radial-gradient(circle at top right, #3a1220 0%, var(--bg) 56%); color: var(--text); line-height: 1.55; }
+    header { padding: 26px 24px 18px; border-bottom: 1px solid var(--border); background: rgba(18,9,13,0.9); }
+    .wrap { max-width: 1140px; margin: 0 auto; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(239,68,68,0.18); color: #fecaca; border: 1px solid rgba(239,68,68,0.45); }
+    .badge.green { background: rgba(34,197,94,0.16); color: #bbf7d0; border-color: rgba(34,197,94,0.45); }
+    .badge.cyan { background: rgba(56,189,248,0.15); color: #bae6fd; border-color: rgba(56,189,248,0.45); }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    .sub { color: var(--muted); margin: 0; max-width: 840px; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
+    .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .metric .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .metric .v { font-size: 20px; font-weight: 800; color: #fff; margin-top: 2px; }
+    .metric .s { font-size: 12px; color: #fca5a5; }
+    .metric .s.ok { color: #86efac; }
+    main { max-width: 1140px; margin: 22px auto 48px; padding: 0 24px; }
+    .ctf-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .ctf-btn { background: var(--panel); color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .ctf-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .card h2, .card h3 { margin-top: 0; }
+    code, pre { font-family: var(--mono); font-size: 12.2px; }
+    pre { background: #0c0508; border: 1px solid #381a27; border-radius: 10px; padding: 12px; overflow-x: auto; white-space: pre-wrap; }
+    .btn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 800; cursor: pointer; font-size: 13px; }
+    .btn.ok { background: var(--ok); color: #052e16; }
+    .btn.sec { background: #3d1e2c; color: var(--text); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .pill.breach { background: rgba(239,68,68,0.22); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); }
+    .pill.safe { background: rgba(34,197,94,0.2); color: #86efac; border: 1px solid rgba(34,197,94,0.5); }
+    .mut-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-bottom: 1px solid #381a27; font-size: 13px; }
+    .mut-row:last-child { border-bottom: none; }
+    footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 18px; border-top: 1px solid var(--border); }
+    a { color: var(--cyan); text-decoration: none; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="badges">
+      <span class="badge">25 Real eUTXO Mutators on sigma-state 6.0.3</span>
+      <span class="badge green">6/6 Hardened = 100.0% Score</span>
+      <span class="badge cyan">6/6 Byte-for-Byte on ergo-6.0.3.jar</span>
+    </div>
+    <h1>Ergo Red-Team Lab — Interactive eUTXO Security Wargame</h1>
+    <p class="sub">
+      Inspect 6 real ErgoScript vulnerabilities that pass happy-path tests, launch the 25-mutator Red-Team Fuzzer to expose every breach, then switch to the Hardened Sigma v6 contract and watch the score jump to <strong>100.0%</strong>!
+    </p>
+    <div class="metrics">
+      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">6 eUTXO vulnerability classes</div></div>
+      <div class="metric"><div class="k">Vulnerable CTF Contracts</div><div class="v">6 / 6 Broken</div><div class="s">Scores 25.0% → 92.9%</div></div>
+      <div class="metric"><div class="k">Hardened Counterparts</div><div class="v">6 / 6 · 100%</div><div class="s ok">Zero breaches across battery</div></div>
+      <div class="metric"><div class="k">Node Parity</div><div class="v">6 / 6 Exact</div><div class="s ok">Verified on ergo-6.0.3.jar</div></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="ctf-nav" class="ctf-nav"></div>
+  <div class="grid2">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2 id="ch-title" style="margin:0;"></h2>
+        <div class="btn-row" style="margin:0;">
+          <button class="btn" id="btn-vuln" onclick="setMode('vuln')">Inspect VULNERABLE</button>
+          <button class="btn ok" id="btn-hard" onclick="setMode('hard')">Switch to HARDENED Patch</button>
+        </div>
+      </div>
+      <p id="ch-desc" style="color:var(--muted); font-size:13.5px;"></p>
+      <pre id="ch-code"></pre>
+    </div>
+    <div class="card">
+      <h3>25-Mutator Red-Team Audit Report</h3>
+      <div id="audit-badge" style="margin-bottom:10px;"></div>
+      <div id="audit-list"></div>
+      <h3 style="margin-top:16px;">Audit Takeaway</h3>
+      <pre id="audit-note"></pre>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Open-Source Ergo Security Fuzzer &amp; Wargame · <a href="https://github.com/a-shannon/ergo-redteam-lab">github.com/a-shannon/ergo-redteam-lab</a> · MIT License
+</footer>
+
+<script>
+const CHALLENGES = [
+  {
+    id: 'CTF-01', name: 'PayoutEscrow', vulnClass: 'eUTXO Double-Satisfaction',
+    desc: 'Looks completely fine to an EVM developer: checks OUTPUTS(0) pays the seller >= price. Yet an attacker can spend TWO escrow boxes in one transaction and satisfy BOTH with ONE single payout!',
+    vulnCode: `// VULNERABLE (80.0% score — 1 CRITICAL BREACH)\nsigmaProp(\n  OUTPUTS.size >= 1 &&\n  blake2b256(OUTPUTS(0).propositionBytes) == sellerHash &&\n  OUTPUTS(0).value >= price\n)`,
+    hardCode: `// HARDENED (100.0% score · 77 B ErgoTree · 28 cost)\nsigmaProp(\n  OUTPUTS.exists({ (o: Box) =>\n    blake2b256(o.propositionBytes) == sellerHash &&\n    o.value >= price &&\n    o.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id\n  })\n)`,
+    vulnScore: '80.0% (4/5 blocked)', hardScore: '100.0% (7/7 blocked)',
+    breaches: ['M10_DoubleSatisfactionClone — Spends TWO boxes with ONE shared payout!'],
+    safeNote: 'Binding OUTPUTS(k).R4 == SELF.id guarantees a unique 1-to-1 payout box per spent escrow because every UTXO box has a distinct 32-byte SELF.id!'
+  },
+  {
+    id: 'CTF-02', name: 'StatefulCounterVault', vulnClass: 'Script Hijack & NFT Strip',
+    desc: 'Verifies counter R4 incremented by +1 and ERG preserved, but forgets to lock OUTPUTS(0).propositionBytes and singleton NFT tokens!',
+    vulnCode: `// VULNERABLE (45.5% score — 6 CRITICAL BREACHES)\nval cur = SELF.R4[Long].get\nsigmaProp(\n  OUTPUTS.size >= 1 &&\n  OUTPUTS(0).value >= SELF.value &&\n  OUTPUTS(0).R4[Long].getOrElse(-1L) == cur + 1L\n)`,
+    hardCode: `// HARDENED (100.0% score · 206 B ErgoTree · 110 cost)\nval cur = SELF.R4[Long].get\nval hasNft = SELF.tokens.size == 1 && SELF.tokens(0)._1 == nftId && SELF.tokens(0)._2 == 1L\nval uniqueSingleton = INPUTS.filter({ (b: Box) => b.tokens.size > 0 && b.tokens(0)._1 == nftId }).size == 1\nsigmaProp(\n  hasNft && uniqueSingleton &&\n  OUTPUTS(0).propositionBytes == SELF.propositionBytes &&\n  OUTPUTS(0).tokens == SELF.tokens &&\n  OUTPUTS(0).value >= SELF.value &&\n  OUTPUTS(0).R4[Long].getOrElse(-1L) == cur + 1L\n)`,
+    vulnScore: '45.5% (5/11 blocked)', hardScore: '100.0% (11/11 blocked)',
+    breaches: [
+      'M04_RecipientSwap — Hijacks ERG to attacker P2PK',
+      'M06_SingletonNftStrip — Strips singleton NFT',
+      'M07_SingletonNftRedirect — Diverts NFT to attacker',
+      'M09_UnrelatedTokenInjection — Pollutes successor tokens',
+      'M10_DoubleSatisfactionClone — Multi-input twin spend',
+      'M11_ScriptUpgradeSubstitution — Replaces script with sigmaProp(true)!'
+    ],
+    safeNote: 'Always lock propositionBytes == SELF.propositionBytes, exact tokens == SELF.tokens, and singleton uniqueness in INPUTS!'
+  },
+  {
+    id: 'CTF-03', name: 'RentRefreshVault', vulnClass: 'Storage-Rent CreationHeight Backdating',
+    desc: 'Allows permissionless storage-rent refresh after 3 years, but forgets to bound OUTPUTS(0).creationInfo._1! An attacker sets creationHeight = 0 so a miner immediately drains the vault via storage rent.',
+    vulnCode: `// VULNERABLE (84.6% score — 2 CRITICAL BREACHES)\nsigmaProp(\n  hasNft && uniqueSingleton &&\n  HEIGHT >= SELF.creationInfo._1 + 788400 &&\n  OUTPUTS(0).propositionBytes == SELF.propositionBytes &&\n  OUTPUTS(0).tokens == SELF.tokens &&\n  OUTPUTS(0).value >= SELF.value\n  // MISSING: OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 !\n)`,
+    hardCode: `// HARDENED (100.0% score · 211 B ErgoTree · 115 cost)\nsigmaProp(\n  hasNft && uniqueSingleton &&\n  HEIGHT >= SELF.creationInfo._1 + 788400 &&\n  OUTPUTS(0).propositionBytes == SELF.propositionBytes &&\n  OUTPUTS(0).tokens == SELF.tokens &&\n  OUTPUTS(0).value >= SELF.value &&\n  OUTPUTS(0).creationInfo._1 >= HEIGHT - 5\n)`,
+    vulnScore: '84.6% (11/13 blocked)', hardScore: '100.0% (13/13 blocked)',
+    breaches: [
+      'M16_CreationHeightBackdate — Backdates creationInfo._1 by 800,000 blocks!',
+      'M19_ZeroCreationHeight — Sets creationInfo._1 = 0 (instant rent sweep!)'
+    ],
+    safeNote: 'Ergo consensus lets tx builders choose any creationHeight <= HEIGHT. Every rent-refresh vault MUST enforce OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 (EIP-39)!'
+  },
+  {
+    id: 'CTF-04', name: 'OraclePriceVault', vulnClass: 'Unauthenticated Data-Input Oracle Spoof',
+    desc: 'Reads price from CONTEXT.dataInputs(0).R4[Long] without verifying the oracle pool NFT! Anyone can create a throwaway box with R4 = 999999999L and unlock the vault.',
+    vulnCode: `// VULNERABLE (88.9% score — 1 CRITICAL BREACH)\nval priceOk =\n  CONTEXT.dataInputs.size > 0 &&\n  CONTEXT.dataInputs(0).R4[Long].getOrElse(0L) >= targetPrice\n// MISSING: oracleNftId check on dataInputs(0).tokens(0)!`,
+    hardCode: `// HARDENED (100.0% score · 213 B ErgoTree · 90 cost)\nval diOk =\n  CONTEXT.dataInputs.size > 0 &&\n  CONTEXT.dataInputs(0).tokens.size > 0 &&\n  CONTEXT.dataInputs(0).tokens(0)._1 == oracleNftId &&\n  CONTEXT.dataInputs(0).tokens(0)._2 == 1L &&\n  CONTEXT.dataInputs(0).R4[Long].getOrElse(0L) >= targetPrice`,
+    vulnScore: '88.9% (8/9 blocked)', hardScore: '100.0% (9/9 blocked)',
+    breaches: ['M24_SpoofedDataInput — Fake oracle box without NFT unlocks vault!'],
+    safeNote: 'Never trust a dataInput by position alone — ALWAYS authenticate its singleton oracle NFT (tokens(0) == (oracleNftId, 1L))!'
+  },
+  {
+    id: 'CTF-05', name: 'NullifierRegistryVault', vulnClass: 'AvlTree Flag Downgrade (0x01 -> 0x07)',
+    desc: 'Checks only OUTPUTS(0).R4[AvlTree].get.digest == nextO.get.digest! An attacker keeps the exact same digest while downgrading treeFlags from InsertOnly (0x01) to AllOperationsAllowed (0x07), letting them DELETE nullifiers and double-spend on the next tx!',
+    vulnCode: `// VULNERABLE (92.9% score — 1 CRITICAL BREACH)\nOUTPUTS(0).R4[AvlTree].get.digest == nextO.get.digest\n// BUG: digest matches even when treeFlags changed 0x01 -> 0x07!`,
+    hardCode: `// HARDENED (100.0% score · 283 B ErgoTree · 172 cost)\nOUTPUTS(0).R4[AvlTree].get == nextO.get\n// FIX: Full AvlTree equality locks digest, flags, keyLength & valueLengthOpt!`,
+    vulnScore: '92.9% (13/14 blocked)', hardScore: '100.0% (14/14 blocked)',
+    breaches: ['M14_AvlTreeFlagDowngrade — Flips InsertOnly (0x01) to AllOperations (0x07)!'],
+    safeNote: 'Always compare whole AvlTree objects (`succTree == nextTree`), never `.digest` alone!'
+  },
+  {
+    id: 'CTF-06', name: 'HashLockClaimVault', vulnClass: 'Trailing-Byte Witness & Payout Theft',
+    desc: 'Slices the preimage to 32 bytes without enforcing exact length == 32, and forgets recipient hash & full value preservation!',
+    vulnCode: `// VULNERABLE (25.0% score — 6 CRITICAL BREACHES)\nval pre = getVar[Coll[Byte]](0).getOrElse(Coll[Byte]())\nsigmaProp(\n  pre.size >= 32 &&\n  blake2b256(pre.slice(0, 32)) == targetHash &&\n  OUTPUTS(0).value > 0L\n)`,
+    hardCode: `// HARDENED (100.0% score · 136 B ErgoTree · 48 cost)\nval pre = getVar[Coll[Byte]](0).getOrElse(Coll[Byte]())\nsigmaProp(\n  pre.size == 32 &&\n  blake2b256(pre) == targetHash &&\n  OUTPUTS.exists({ (o: Box) =>\n    blake2b256(o.propositionBytes) == recipientHash &&\n    o.value >= SELF.value &&\n    o.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id\n  })\n)`,
+    vulnScore: '25.0% (2/8 blocked)', hardScore: '100.0% (10/10 blocked)',
+    breaches: [
+      'M01_OneNanoErgSkim — Steals 1 nanoERG',
+      'M02_HalfValueDrain — Steals 50% ERG',
+      'M03_FullValueDrain — Drains 99.9% ERG',
+      'M04_RecipientSwap — Hijacks payout to attacker',
+      'M10_DoubleSatisfactionClone — Double-satisfaction across 2 boxes',
+      'M21_TrailingWitnessGarbage — Appends 0x00 trailing bytes to preimage!'
+    ],
+    safeNote: 'Enforce canonical exact input byte lengths (`== 32`), full value (`>= SELF.value`), recipient script hash, and `SELF.id` receipt binding!'
+  }
+];
+
+let curIdx = 0;
+let curMode = 'vuln';
+
+function renderNav() {
+  const nav = document.getElementById('ctf-nav');
+  nav.innerHTML = CHALLENGES.map((c, i) =>
+    `<button class="ctf-btn ${i === curIdx ? 'active' : ''}" onclick="pick(${i})">${c.id}: ${c.name}</button>`
+  ).join('');
+}
+function pick(i) { curIdx = i; curMode = 'vuln'; render(); }
+function setMode(m) { curMode = m; render(); }
+
+function render() {
+  renderNav();
+  const c = CHALLENGES[curIdx];
+  const isVuln = curMode === 'vuln';
+  document.getElementById('ch-title').textContent = `${c.id} · ${c.name} (${c.vulnClass})`;
+  document.getElementById('ch-desc').textContent = c.desc;
+  document.getElementById('ch-code').textContent = isVuln ? c.vulnCode : c.hardCode;
+  document.getElementById('audit-badge').innerHTML = isVuln
+    ? `<span class="pill breach">VULNERABLE · SCORE ${c.vulnScore} · ${c.breaches.length} EXPLOIT(S) FOUND!</span>`
+    : `<span class="pill safe">HARDENED · SCORE ${c.hardScore} · ZERO BREACHES ACROSS ALL 25 MUTATORS!</span>`;
+  document.getElementById('audit-list').innerHTML = isVuln
+    ? c.breaches.map(b => `<div class="mut-row"><span style="color:#fca5a5;"><strong>✘ EXPLOITED:</strong> ${b}</span></div>`).join('')
+    : c.breaches.map(b => `<div class="mut-row"><span style="color:#86efac;"><strong>✔ BLOCKED:</strong> ${b.split('—')[0]}</span></div>`).join('');
+  document.getElementById('audit-note').textContent = c.safeNote;
+}
+render();
+</script>
+</body>
+</html>
