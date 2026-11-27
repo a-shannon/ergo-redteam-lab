@@ -55,11 +55,11 @@
 <header>
   <div class="wrap">
     <div class="badges">
-      <span class="badge">v0.4.0 Drop-In Audit CLI + 1-Line GitHub Action</span>
-      <span class="badge green">10 Source + 8 Compiled AST Rules (18 Rules)</span>
-      <span class="badge cyan">audit-live Mainnet/Testnet · audit-dir · 25 Mutators</span>
+      <span class="badge">v0.5.0 Drop-In Audit CLI + 1-Line GitHub Action</span>
+      <span class="badge green">18 Rules (10 SEC + 8 AST) · init-fuzz 25-Mutator Generator</span>
+      <span class="badge cyan">audit-live Mainnet/Testnet · audit-dir · Marketplace Ready</span>
     </div>
-    <h1>Ergo Red-Team Lab v0.4.0 — Source, AST &amp; Live Mainnet P2S Auditor</h1>
+    <h1>Ergo Red-Team Lab v0.5.0 — Auditor, Live Mainnet P2S &amp; <code>init-fuzz</code></h1>
     <p class="sub">
       Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side auditing, drop a <strong>1-line GitHub Action</strong> (<code>uses: a-shannon/ergo-redteam-lab@v0.4.0</code>) to scan an entire <code>contracts/</code> directory into SARIF 2.1.0, or audit any live Ergo Mainnet/Testnet <code>boxId</code> or P2S via <code>audit-live</code> (calibrated across 10 live Mainnet contracts with 0 false-positive ERRORs)!
     </p>
@@ -86,13 +86,16 @@
     <div class="grid2">
       <div>
         <textarea id="es-input" oninput="runStaticAudit()"></textarea>
-        <h3 style="margin-top:12px;font-size:14px;">1-Line GitHub Action, Directory Scanner &amp; Live Mainnet CLI (v0.4.0)</h3>
-        <pre id="cli-snippet"># 1-line GitHub Action (scan an entire contracts/ folder -> GitHub Code Scanning SARIF 2.1.0):
-- uses: a-shannon/ergo-redteam-lab@v0.4.0
+        <h3 style="margin-top:12px;font-size:14px;">1-Line GitHub Action, <code>init-fuzz</code> Generator &amp; Live Mainnet CLI (v0.5.0)</h3>
+        <pre id="cli-snippet"># 1-line GitHub Action (scan contracts/ -> GitHub Code Scanning SARIF 2.1.0):
+- uses: a-shannon/ergo-redteam-lab@v0.5.0
   with: { directory: contracts, fail-on-error: true }
 
+# Generate a ready-to-run 25-mutator ScalaTest Red-Team suite for YOUR contract:
+java -jar ergo-redteam-lab-0.5.0.jar init-fuzz contracts/my_vault.es --out MyVaultRedTeamFuzzSpec.scala
+
 # Or inspect any live Ergo Mainnet/Testnet boxId or P2S address directly (read-only):
-java -jar ergo-redteam-lab-0.4.0.jar audit-live &lt;BOX_ID_OR_P2S&gt; --network mainnet</pre>
+java -jar ergo-redteam-lab-0.5.0.jar audit-live &lt;BOX_ID_OR_P2S&gt; --network mainnet</pre>
       </div>
       <div>
         <div id="static-badge" style="margin-bottom:10px;"></div>

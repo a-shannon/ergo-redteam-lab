@@ -1,5 +1,5 @@
 name: 'Ergo Red-Team Security Audit'
-description: 'Drop-in ErgoScript source + compiled ErgoTree AST + live Mainnet/Testnet P2S auditor emitting GitHub Code Scanning SARIF 2.1.0 (~2s, zero sbt).'
+description: 'ErgoScript + compiled ErgoTree AST & live Mainnet P2S security auditor with SARIF 2.1.0 & 25-mutator fuzzing.'
 author: 'A. Shannon'
 branding:
   icon: 'shield'
@@ -45,7 +45,7 @@ inputs:
   version:
     description: 'ergo-redteam-lab Release tag to download'
     required: false
-    default: 'v0.4.0'
+    default: 'v0.5.0'
 
 runs:
   using: 'composite'

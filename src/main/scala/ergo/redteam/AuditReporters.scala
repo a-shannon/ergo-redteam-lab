@@ -85,7 +85,7 @@ object AuditReporters {
        |      "tool": {
        |        "driver": {
        |          "name": "ergo-redteam-lab",
-       |          "version": "0.4.0",
+       |          "version": "0.5.0",
        |          "informationUri": "https://github.com/a-shannon/ergo-redteam-lab",
        |          "rules": [
        |$allRules
@@ -121,7 +121,7 @@ object AuditReporters {
 
     s"""{
        |  "tool": "ergo-redteam-lab",
-       |  "version": "0.4.0",
+       |  "version": "0.5.0",
        |  "target": ${escJson(target)},
        |  "compiled": ${ergoTreeBytesOpt.isDefined},
        |  "ergoTreeBytes": ${ergoTreeBytesOpt.map(_.toString).getOrElse("null")},
@@ -226,7 +226,7 @@ object AuditReporters {
        |      "tool": {
        |        "driver": {
        |          "name": "ergo-redteam-lab",
-       |          "version": "0.4.0",
+       |          "version": "0.5.0",
        |          "informationUri": "https://github.com/a-shannon/ergo-redteam-lab",
        |          "rules": [
        |$staticRuleObjs
@@ -252,7 +252,7 @@ object AuditReporters {
     }.mkString(",\n")
     s"""{
        |  "tool": "ergo-redteam-lab",
-       |  "version": "0.4.0",
+       |  "version": "0.5.0",
        |  "rootDirectory": ${escJson(rootDir.replace("\\", "/"))},
        |  "filesScanned": ${fileFindings.size},
        |  "totalFindings": ${fileFindings.map(_._3.size).sum},

@@ -14,23 +14,23 @@ A practical, reusable open-source security toolkit for **Ergo Sigma v6 (`treeVer
 
 ## Drop-In Usage on Your Own ErgoScript Contracts
 
-### Option A — 1-Line Composite GitHub Action (`v0.4.0` — Zero `sbt`, ~2s in CI!)
+### Option A — 1-Line Composite GitHub Action (`v0.5.0` — Zero `sbt`, ~2s in CI!)
 
 ```yaml
-- uses: a-shannon/ergo-redteam-lab@v0.4.0
+- uses: a-shannon/ergo-redteam-lab@v0.5.0
   with:
     directory: contracts                 # or contract: file.es | p2s-address: <P2S> | live-target: <boxId|P2S>
     sarif: ergo-redteam.sarif
     fail-on-error: 'true'
 ```
 
-### Option B — Instant Standalone Fat JAR (`v0.4.0`)
+### Option B — Instant Standalone Fat JAR (`v0.5.0`)
 
-Download the prebuilt fat JAR from **[GitHub Releases (`v0.4.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.4.0)** and run directly with Java 17+:
+Download the prebuilt fat JAR from **[GitHub Releases (`v0.5.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.5.0)** and run directly with Java 17+:
 
 ```bash
 curl -fsSL -o ergo-redteam-lab.jar \
-  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.4.0/ergo-redteam-lab-0.4.0.jar
+  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.5.0/ergo-redteam-lab-0.5.0.jar
 
 # 1. Audit an entire directory of .es contracts (10 source + 8 compiled AST rules) into ONE SARIF 2.1.0 report:
 java -jar ergo-redteam-lab.jar audit-dir contracts/ --sarif report.sarif --report-html report.html --fail-on-error
@@ -38,7 +38,10 @@ java -jar ergo-redteam-lab.jar audit-dir contracts/ --sarif report.sarif --repor
 # 2. Audit ANY live Ergo Mainnet or Testnet boxId or P2S address directly (read-only Explorer/Node API):
 java -jar ergo-redteam-lab.jar audit-live <MAINNET_OR_TESTNET_BOX_ID_OR_P2S> --network mainnet
 
-# 3. Audit a single .es file or offline P2S / ErgoTree hex:
+# 3. Generate a ready-to-run 25-mutator ScalaTest Red-Team fuzz harness for ANY external .es contract!
+java -jar ergo-redteam-lab.jar init-fuzz contracts/my_vault.es --out src/test/scala/MyVaultRedTeamFuzzSpec.scala
+
+# 4. Audit a single .es file or offline P2S / ErgoTree hex:
 java -jar ergo-redteam-lab.jar audit-file your_contract.es --sarif report.sarif --fail-on-error
 java -jar ergo-redteam-lab.jar audit-p2s <ergoP2SAddress>
 ```

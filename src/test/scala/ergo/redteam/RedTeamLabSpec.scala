@@ -109,7 +109,7 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
         "examples/vulnerable_escrow.es" -> StaticAnalyzer.analyze(new String(Files.readAllBytes(Paths.get("examples/vulnerable_escrow.es")), StandardCharsets.UTF_8)),
         "examples/hardened_escrow.es"   -> StaticAnalyzer.analyze(new String(Files.readAllBytes(Paths.get("examples/hardened_escrow.es")), StandardCharsets.UTF_8))
       ))
-      multiSarif should include(""""version": "0.4.0"""")
+      multiSarif should include(""""version": "0.5.0"""")
       multiSarif should include("ERGO-AST-006")
       multiSarif should include("ERGO-AST-008")
       multiSarif should include("examples/vulnerable_escrow.es")
@@ -137,5 +137,14 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
           |}""".stripMargin
       )
       ErgoTreeAstAnalyzer.analyzeTree(avlTree, Some(avlBytes)).findings.map(_.ruleId) should contain("ERGO-AST-006")
+
+      // v0.5.0 init-fuzz harness generator check
+      val hardSrc = new String(Files.readAllBytes(Paths.get("examples/hardened_escrow.es")), StandardCharsets.UTF_8)
+      val (genSpec, genCode) = FuzzHarnessGenerator.generateScalaTest("examples/hardened_escrow.es", hardSrc, Seq("DataInputs", "Tokens", "GetVar"))
+      genSpec.className shouldBe "HardenedEscrowRedTeamFuzzSpec"
+      genSpec.usesDataInputs shouldBe true
+      genSpec.usesTokens shouldBe true
+      genCode should include("RedTeamFuzzer.audit(scenario)")
+      genCode should include("report.hardeningScorePct shouldBe 100.0")
     }
 }

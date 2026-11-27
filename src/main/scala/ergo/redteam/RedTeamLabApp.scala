@@ -50,17 +50,18 @@ object RedTeamLabApp {
       case "audit-live"  => runAuditLive(args.drop(1))
       case "audit-tree"  => runAuditTree(args.drop(1))
       case "audit-p2s"   => runAuditP2S(args.drop(1))
+      case "init-fuzz"   => runInitFuzz(args.drop(1))
       case "audit-ctf"   => runAuditCtf(args.drop(1))
       case "node-parity" => runNodeParity(args.drop(1))
       case other =>
-        System.err.println(s"Unknown command: $other (expected demo | audit-file | audit-dir | audit-live | audit-tree | audit-p2s | audit-ctf | node-parity)")
+        System.err.println(s"Unknown command: $other (expected demo | audit-file | audit-dir | audit-live | audit-tree | audit-p2s | init-fuzz | audit-ctf | node-parity)")
         sys.exit(1)
     }
   }
 
   private def runDemo(): Unit = {
     println("=============================================================================================")
-    println("  ERGO RED-TEAM LAB v0.4.0 — 25-MUTATOR FUZZER, 18-RULE SOURCE+AST AUDITOR & LIVE P2S CLI")
+    println("  ERGO RED-TEAM LAB v0.5.0 — 25-MUTATOR FUZZER, 18-RULE SOURCE+AST AUDITOR, LIVE P2S & INIT-FUZZ")
     println("=============================================================================================")
     val pairs = WargameCatalog.buildAllChallenges()
     pairs.foreach { ch =>
@@ -137,7 +138,7 @@ object RedTeamLabApp {
         case "--fail-on-error" => failOnErr = true; i += 1
         case "--env" if i + 1 < args.length =>
           envPairs += args(i + 1); i += 2
-        case f @ ("--sarif" | "--report-json" | "--report-html" | "--config" | "--network" | "--api") if i + 1 < args.length =>
+        case f @ ("--sarif" | "--report-json" | "--report-html" | "--config" | "--network" | "--api" | "--out") if i + 1 < args.length =>
           flags(f) = args(i + 1); i += 2
         case other =>
           positional += other; i += 1
@@ -392,6 +393,24 @@ object RedTeamLabApp {
     flags.get("--sarif").foreach(p => writeFile(p, AuditReporters.toSarif210("src/main/scala/ergo/redteam/WargameCatalog.scala", Seq.empty, reports)))
     flags.get("--report-json").foreach(p => writeFile(p, AuditReporters.toJson("CTF-Wargame-Suite", None, None, None, Seq.empty, reports)))
     flags.get("--report-html").foreach(p => writeFile(p, AuditReporters.toHtml("CTF-Wargame-Suite", None, None, None, Seq.empty, reports)))
+  }
+
+  private def runInitFuzz(args: Array[String]): Unit = {
+    val (pos, flags, envPairs, _) = parseFlags(args)
+    val filePath = pos.headOption.getOrElse {
+      System.err.println("Usage: init-fuzz <path.es> [--out path/to/Spec.scala] [--env key=0xHEX|123L]")
+      sys.exit(1)
+    }
+    val source  = new String(Files.readAllBytes(Paths.get(filePath)), StandardCharsets.UTF_8)
+    val env     = parseEnvPairs(envPairs)
+    val astCaps = Try(WargameCatalog.compileV6(source, env))
+      .map { case (tree, bytes) => ErgoTreeAstAnalyzer.analyzeTree(tree, Some(bytes)).profile.primitives }
+      .getOrElse(Seq.empty)
+    val (spec, scalaCode) = FuzzHarnessGenerator.generateScalaTest(filePath, source, astCaps)
+    val outPath = flags.getOrElse("--out", s"${spec.className}.scala")
+    writeFile(outPath, scalaCode)
+    println(s"  [INIT-FUZZ ✔] Generated 25-mutator ScalaTest harness -> $outPath (${spec.className})")
+    println(s"  [DETECTED]    dataInputs=${spec.usesDataInputs} | tokens=${spec.usesTokens} | avlTree=${spec.usesAvlTree} | getVar=${spec.usesGetVar} | regs=${if (spec.registerRefs.isEmpty) "none" else spec.registerRefs.mkString(", ")}")
   }
 
   private def jsonString(s: String): String =
