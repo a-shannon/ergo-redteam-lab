@@ -23,7 +23,7 @@ object AuditReporters {
       fuzzReports: Seq[RedTeamFuzzer.AuditReport] = Seq.empty
   ): String = {
     val normUri = artifactUri.replace("\\", "/")
-    val staticRuleObjs = StaticAnalyzer.AllRules.map { r =>
+    val staticRuleObjs = (StaticAnalyzer.AllRules ++ ErgoTreeAstAnalyzer.AstRules).map { r =>
       s"""        {
          |          "id": ${escJson(r.ruleId)},
          |          "name": ${escJson(r.title)},
@@ -85,7 +85,7 @@ object AuditReporters {
        |      "tool": {
        |        "driver": {
        |          "name": "ergo-redteam-lab",
-       |          "version": "0.2.0",
+       |          "version": "0.3.0",
        |          "informationUri": "https://github.com/a-shannon/ergo-redteam-lab",
        |          "rules": [
        |$allRules
@@ -121,7 +121,7 @@ object AuditReporters {
 
     s"""{
        |  "tool": "ergo-redteam-lab",
-       |  "version": "0.2.0",
+       |  "version": "0.3.0",
        |  "target": ${escJson(target)},
        |  "compiled": ${ergoTreeBytesOpt.isDefined},
        |  "ergoTreeBytes": ${ergoTreeBytesOpt.map(_.toString).getOrElse("null")},

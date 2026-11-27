@@ -59,4 +59,28 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
       val html = AuditReporters.toHtml("examples/vulnerable_escrow.es", None, None, None, vulnFindings)
       html should include("ERGO-SEC-001")
     }
+
+  "ErgoTreeAstAnalyzer (Compiled Bytecode / P2S AST Auditor v0.3.0)" should
+    "detect ERGO-AST-001/003/004 directly from deserialized ErgoTree bytecode & P2S addresses and pass hardened contracts cleanly" in {
+      val vulnSrc = new String(Files.readAllBytes(Paths.get("examples/vulnerable_escrow.es")), StandardCharsets.UTF_8)
+      val hardSrc = new String(Files.readAllBytes(Paths.get("examples/hardened_escrow.es")), StandardCharsets.UTF_8)
+
+      val (vTree, vBytes) = WargameCatalog.compileV6(vulnSrc)
+      val vP2s = WargameCatalog.p2sAddress(vTree, mainnet = false)
+      val (decTree, decBytes, net) = ErgoTreeAstAnalyzer.decodeAddressToTree(vP2s)
+      net shouldBe "testnet"
+      decBytes shouldBe vBytes
+      val vAst = ErgoTreeAstAnalyzer.analyzeTree(decTree, Some(decBytes))
+      vAst.profile.primitives should contain allOf ("DataInputs", "GetVar")
+      vAst.findings.map(_.ruleId) should contain allOf ("ERGO-AST-003", "ERGO-AST-004")
+
+      val (hTree, hBytes) = WargameCatalog.compileV6(hardSrc)
+      val hAst = ErgoTreeAstAnalyzer.analyzeTree(hTree, Some(hBytes))
+      hAst.profile.primitives should contain allOf ("DataInputs", "Tokens", "SelfIdBinding")
+      hAst.findings shouldBe empty
+
+      val (tTree, tBytes) = WargameCatalog.compileV6("{ sigmaProp(true) }")
+      val tAst = ErgoTreeAstAnalyzer.analyzeTree(tTree, Some(tBytes))
+      tAst.findings.map(_.ruleId) should contain("ERGO-AST-001")
+    }
 }

@@ -14,21 +14,31 @@ A practical, reusable open-source security toolkit for **Ergo Sigma v6 (`treeVer
 
 ## Drop-In Usage on Your Own ErgoScript Contracts
 
-### Option A — Instant Standalone Fat JAR (Zero `sbt` Required! ~2s in CI)
+### Option A — 1-Line Composite GitHub Action (`v0.3.0` — Zero `sbt`, ~2s in CI!)
 
-Download the prebuilt fat JAR from **[GitHub Releases (`v0.2.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.2.0)** and run directly with Java 17+:
+```yaml
+- uses: a-shannon/ergo-redteam-lab@v0.3.0
+  with:
+    contract: contracts/my_contract.es   # or p2s-address: <any Mainnet/Testnet P2S>
+    sarif: ergo-redteam.sarif
+    fail-on-error: 'true'
+```
+
+### Option B — Instant Standalone Fat JAR (`v0.3.0`)
+
+Download the prebuilt fat JAR from **[GitHub Releases (`v0.3.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.3.0)** and run directly with Java 17+:
 
 ```bash
 curl -fsSL -o ergo-redteam-lab.jar \
-  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.2.0/ergo-redteam-lab-0.2.0.jar
+  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.3.0/ergo-redteam-lab-0.3.0.jar
 
-# 1. Audit ANY external .es file & emit GitHub SARIF 2.1.0 + JSON + HTML:
+# 1. Audit ANY external .es file (10 source rules + 5 compiled ErgoTree AST rules) & emit SARIF 2.1.0:
 java -jar ergo-redteam-lab.jar audit-file your_contract.es --sarif report.sarif --report-json report.json --report-html report.html
 
-# 2. Gate CI on hardened contracts (exits non-zero on any ERROR finding):
-java -jar ergo-redteam-lab.jar audit-file your_contract.es --fail-on-error
+# 2. Audit ANY deployed Mainnet or Testnet P2S address directly at the compiled ErgoTree AST level!
+java -jar ergo-redteam-lab.jar audit-p2s <ergoP2SAddress> --sarif p2s.sarif
 
-# 3. Inspect any compiled ErgoTree hex (header version, bytes, Testnet & Mainnet P2S):
+# 3. Inspect & AST-audit any compiled ErgoTree hex:
 java -jar ergo-redteam-lab.jar audit-tree <ergoTreeHex>
 ```
 

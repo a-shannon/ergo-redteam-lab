@@ -55,19 +55,19 @@
 <header>
   <div class="wrap">
     <div class="badges">
-      <span class="badge">v0.2.0 Drop-In Audit CLI + SARIF 2.1.0</span>
-      <span class="badge green">25 Real eUTXO Mutators · 10 Static Rules</span>
-      <span class="badge cyan">6/6 Byte-for-Byte on ergo-6.0.3.jar</span>
+      <span class="badge">v0.3.0 Drop-In Audit CLI + 1-Line GitHub Action</span>
+      <span class="badge green">10 Source Rules + 5 Compiled ErgoTree AST Rules</span>
+      <span class="badge cyan">audit-p2s &lt;addr&gt; · 25 Mutators · ergo-6.0.3.jar</span>
     </div>
-    <h1>Ergo Red-Team Lab — Audit Your Own ErgoScript + 25-Mutator Wargame</h1>
+    <h1>Ergo Red-Team Lab v0.3.0 — Source + Compiled ErgoTree AST Auditor</h1>
     <p class="sub">
-      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side static auditing across all 10 <code>ERGO-SEC</code> rules, export a ready-to-run GitHub Code Scanning SARIF CLI command, or battle-test 6 Vulnerable-vs-Hardened CTF challenges!
+      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side auditing across 10 <code>ERGO-SEC</code> rules, drop a <strong>1-line GitHub Action</strong> (<code>uses: a-shannon/ergo-redteam-lab@v0.3.0</code>) into any Ergo repo, or audit any live deployed Mainnet/Testnet P2S address directly from compiled Sigma bytecode via <code>audit-p2s</code>!
     </p>
     <div class="metrics">
-      <div class="metric"><div class="k">Drop-In Static Rules</div><div class="v">10 ERGO-SEC</div><div class="s ok">CLI + GitHub SARIF 2.1.0 + HTML</div></div>
-      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">6 real eUTXO vulnerability classes</div></div>
-      <div class="metric"><div class="k">Hardened CTF Score</div><div class="v">6 / 6 · 100%</div><div class="s ok">Zero breaches across battery</div></div>
-      <div class="metric"><div class="k">Node Parity</div><div class="v">6 / 6 Exact</div><div class="s ok">Verified on ergo-6.0.3.jar</div></div>
+      <div class="metric"><div class="k">Static + AST Rules</div><div class="v">10 SEC + 5 AST</div><div class="s ok">Source + Compiled ErgoTree bytecode</div></div>
+      <div class="metric"><div class="k">CI Integration</div><div class="v">1-Line Action</div><div class="s ok">GitHub Code Scanning SARIF 2.1.0</div></div>
+      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">6 real eUTXO CTF classes (100% patch)</div></div>
+      <div class="metric"><div class="k">On-Chain P2S Audit</div><div class="v">audit-p2s</div><div class="s ok">Bytecode capability profile + rules</div></div>
     </div>
   </div>
 </header>
@@ -86,8 +86,13 @@
     <div class="grid2">
       <div>
         <textarea id="es-input" oninput="runStaticAudit()"></textarea>
-        <h3 style="margin-top:12px;font-size:14px;">Run Full Sigma v6 Compilation + SARIF 2.1.0 Locally / in GitHub CI</h3>
-        <pre id="cli-snippet">sbt "run audit-file path/to/your_contract.es --sarif report.sarif --report-html report.html --fail-on-error"</pre>
+        <h3 style="margin-top:12px;font-size:14px;">1-Line GitHub Action &amp; Local Bytecode P2S CLI (v0.3.0)</h3>
+        <pre id="cli-snippet"># 1-line GitHub Action (uploads SARIF 2.1.0 directly to GitHub Security tab):
+- uses: a-shannon/ergo-redteam-lab@v0.3.0
+  with: { contract: contracts/my_vault.es, fail-on-error: true }
+
+# Or audit any deployed Ergo P2S address directly from compiled bytecode:
+java -jar ergo-redteam-lab-0.3.0.jar audit-p2s &lt;MAINNET_OR_TESTNET_P2S_ADDRESS&gt;</pre>
       </div>
       <div>
         <div id="static-badge" style="margin-bottom:10px;"></div>

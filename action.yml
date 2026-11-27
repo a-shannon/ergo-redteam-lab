@@ -1,0 +1,74 @@
+name: 'Ergo Red-Team Security Audit'
+description: 'Drop-in ErgoScript static + compiled ErgoTree AST security scanner emitting GitHub Code Scanning SARIF 2.1.0 (~2s, zero sbt).'
+author: 'A. Shannon'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  contract:
+    description: 'Path to an ErgoScript (.es) file to audit (mutually exclusive with p2s-address)'
+    required: false
+    default: ''
+  p2s-address:
+    description: 'Optional deployed Mainnet/Testnet P2S address to audit at the compiled ErgoTree AST level'
+    required: false
+    default: ''
+  env:
+    description: 'Optional space-separated --env flags (e.g. "--env oracleNft=0x... --env price=1000L")'
+    required: false
+    default: ''
+  sarif:
+    description: 'Output path for SARIF 2.1.0 report'
+    required: false
+    default: 'ergo-redteam.sarif'
+  report-html:
+    description: 'Optional output path for standalone HTML report'
+    required: false
+    default: ''
+  fail-on-error:
+    description: 'Fail the GitHub workflow if any ERROR finding is reported (true/false)'
+    required: false
+    default: 'true'
+  version:
+    description: 'ergo-redteam-lab Release tag to download'
+    required: false
+    default: 'v0.3.0'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Download standalone ergo-redteam-lab JAR
+      shell: bash
+      run: |
+        JAR_VER="${{ inputs.version }}"
+        NUM_VER="${JAR_VER#v}"
+        curl -fsSL -o /tmp/ergo-redteam-lab.jar \
+          "https://github.com/a-shannon/ergo-redteam-lab/releases/download/${JAR_VER}/ergo-redteam-lab-${NUM_VER}.jar"
+
+    - name: Run Ergo Red-Team Security Audit
+      shell: bash
+      run: |
+        ARGS=()
+        if [ -n "${{ inputs.p2s-address }}" ]; then
+          ARGS+=("audit-p2s" "${{ inputs.p2s-address }}")
+        elif [ -n "${{ inputs.contract }}" ]; then
+          ARGS+=("audit-file" "${{ inputs.contract }}")
+        else
+          echo "ERROR: provide either 'contract' or 'p2s-address' input." >&2
+          exit 1
+        fi
+        if [ -n "${{ inputs.env }}" ]; then
+          # shellcheck disable=SC2206
+          ARGS+=(${{ inputs.env }})
+        fi
+        if [ -n "${{ inputs.sarif }}" ]; then
+          ARGS+=("--sarif" "${{ inputs.sarif }}")
+        fi
+        if [ -n "${{ inputs.report-html }}" ]; then
+          ARGS+=("--report-html" "${{ inputs.report-html }}")
+        fi
+        if [ "${{ inputs.fail-on-error }}" = "true" ]; then
+          ARGS+=("--fail-on-error")
+        fi
+        java -jar /tmp/ergo-redteam-lab.jar "${ARGS[@]}"

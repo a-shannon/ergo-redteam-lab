@@ -30,10 +30,11 @@ object RedTeamLabApp {
       case "demo"        => runDemo()
       case "audit-file"  => runAuditFile(args.drop(1))
       case "audit-tree"  => runAuditTree(args.drop(1))
+      case "audit-p2s"   => runAuditP2S(args.drop(1))
       case "audit-ctf"   => runAuditCtf(args.drop(1))
       case "node-parity" => runNodeParity(args.drop(1))
       case other =>
-        System.err.println(s"Unknown command: $other (expected demo | audit-file <path.es> | audit-tree <hex> | audit-ctf | node-parity <url>)")
+        System.err.println(s"Unknown command: $other (expected demo | audit-file <path.es> | audit-tree <hex> | audit-p2s <addr> | audit-ctf | node-parity <url>)")
         sys.exit(1)
     }
   }
@@ -104,23 +105,31 @@ object RedTeamLabApp {
     println("=============================================================================================")
 
     val compiledTry = Try(WargameCatalog.compileV6(source, env))
-    val (bytesOpt, mainOpt, testOpt) = compiledTry match {
+    val (bytesOpt, mainOpt, testOpt, astFindings) = compiledTry match {
       case Success((tree, bytes)) =>
-        val m = WargameCatalog.p2sAddress(tree, mainnet = true)
-        val t = WargameCatalog.p2sAddress(tree, mainnet = false)
-        println(s"  [COMPILE] Sigma v6 (treeVersion=3) OK | ErgoTree = ${bytes.length} bytes")
+        val m   = WargameCatalog.p2sAddress(tree, mainnet = true)
+        val t   = WargameCatalog.p2sAddress(tree, mainnet = false)
+        val ast = ErgoTreeAstAnalyzer.analyzeTree(tree, Some(bytes))
+        println(s"  [COMPILE] Sigma v6 (treeVersion=3) OK | ErgoTree = ${bytes.length} bytes | Constants = ${ast.profile.constantsCount}")
+        println(s"  [AST]     Capabilities: ${if (ast.profile.primitives.isEmpty) "none" else ast.profile.primitives.mkString(", ")}")
         println(s"  [P2S]     Testnet: $t")
         println(s"  [P2S]     Mainnet: $m")
-        (Some(bytes.length), Some(m), Some(t))
+        (Some(bytes.length), Some(m), Some(t), ast.findings)
       case Failure(ex) =>
         println(s"  [COMPILE] Skipped/Error (pass --env for template constants): ${ex.getMessage}")
-        (None, None, None)
+        (None, None, None, Seq.empty)
     }
 
-    val findings = StaticAnalyzer.analyze(source)
+    val staticFindings = StaticAnalyzer.analyze(source)
+    // Deduplicate overlapping AST rules when source rule already fired on same root cause
+    val dedupAst = astFindings.filterNot { af =>
+      (af.ruleId == "ERGO-AST-003" && staticFindings.exists(_.ruleId == "ERGO-SEC-002")) ||
+      (af.ruleId == "ERGO-AST-004" && staticFindings.exists(_.ruleId == "ERGO-SEC-001"))
+    }
+    val findings = staticFindings ++ dedupAst
     val errCount = findings.count(_.severity == StaticAnalyzer.Error)
     val wrnCount = findings.count(_.severity == StaticAnalyzer.Warning)
-    println(s"  [STATIC]  ${findings.size} finding(s): $errCount ERROR(s), $wrnCount WARNING(s)")
+    println(s"  [AUDIT]   ${findings.size} finding(s): $errCount ERROR(s), $wrnCount WARNING(s) (${staticFindings.size} source + ${dedupAst.size} AST)")
     findings.foreach { f =>
       println(f"    [${f.severity.label}%-7s] ${f.ruleId} (L${f.line}%d) ${f.title}: ${f.message}")
       println(s"              Fix: ${f.remediation}")
@@ -137,18 +146,57 @@ object RedTeamLabApp {
   }
 
   private def runAuditTree(args: Array[String]): Unit = {
-    val hex = args.headOption.getOrElse {
-      System.err.println("Usage: audit-tree <ergoTreeHex>")
+    val (pos, flags, _, failOnErr) = parseFlags(args)
+    val hex = pos.headOption.getOrElse {
+      System.err.println("Usage: audit-tree <ergoTreeHex> [--fail-on-error] [--sarif out.sarif] [--report-json out.json] [--report-html out.html]")
       sys.exit(1)
     }
     val bytes   = Base16.decode(hex.stripPrefix("0x")).get
     val tree    = ErgoTreeSerializer.DefaultSerializer.deserializeErgoTree(bytes)
-    val ver     = tree.version
+    emitBytecodeReport("ergoTreeHex", tree, bytes, flags, failOnErr)
+  }
+
+  private def runAuditP2S(args: Array[String]): Unit = {
+    val (pos, flags, _, failOnErr) = parseFlags(args)
+    val addr = pos.headOption.getOrElse {
+      System.err.println("Usage: audit-p2s <ergoP2SAddress> [--fail-on-error] [--sarif out.sarif] [--report-json out.json] [--report-html out.html]")
+      sys.exit(1)
+    }
+    val (tree, bytes, net) = ErgoTreeAstAnalyzer.decodeAddressToTree(addr)
+    emitBytecodeReport(s"P2S($net):${addr.take(18)}...", tree, bytes, flags, failOnErr)
+  }
+
+  private def emitBytecodeReport(
+      targetLabel: String,
+      tree: sigma.ast.ErgoTree,
+      bytes: Array[Byte],
+      flags: Map[String, String],
+      failOnErr: Boolean
+  ): Unit = {
     val testP2s = WargameCatalog.p2sAddress(tree, mainnet = false)
     val mainP2s = WargameCatalog.p2sAddress(tree, mainnet = true)
-    println(s"  [ERGO-TREE INSPECT] bytes=${bytes.length} | headerVersion=$ver | constants=${tree.constants.length} | hasSegregatedConstants=${tree.isConstantSegregation}")
-    println(s"  [TESTNET P2S]       $testP2s")
-    println(s"  [MAINNET P2S]       $mainP2s")
+    val ast     = ErgoTreeAstAnalyzer.analyzeTree(tree, Some(bytes))
+    val errCnt  = ast.findings.count(_.severity == StaticAnalyzer.Error)
+    val wrnCnt  = ast.findings.count(_.severity == StaticAnalyzer.Warning)
+    println("=============================================================================================")
+    println(s"  ERGO RED-TEAM COMPILED BYTECODE / AST AUDIT — $targetLabel")
+    println("=============================================================================================")
+    println(s"  [ERGO-TREE] bytes=${ast.profile.bytes} | headerVersion=${ast.profile.headerVersion} | constants=${ast.profile.constantsCount} | segregated=${ast.profile.isConstantSegregated}")
+    println(s"  [AST CAPS]  ${if (ast.profile.primitives.isEmpty) "none" else ast.profile.primitives.mkString(", ")}")
+    println(s"  [TESTNET]   $testP2s")
+    println(s"  [MAINNET]   $mainP2s")
+    println(s"  [AST AUDIT] ${ast.findings.size} finding(s): $errCnt ERROR(s), $wrnCnt WARNING(s)")
+    ast.findings.foreach { f =>
+      println(f"    [${f.severity.label}%-7s] ${f.ruleId} ${f.title}: ${f.message}")
+      println(s"              Fix: ${f.remediation}")
+    }
+    flags.get("--sarif").foreach(p => writeFile(p, AuditReporters.toSarif210(targetLabel, ast.findings)))
+    flags.get("--report-json").foreach(p => writeFile(p, AuditReporters.toJson(targetLabel, Some(bytes.length), Some(mainP2s), Some(testP2s), ast.findings)))
+    flags.get("--report-html").foreach(p => writeFile(p, AuditReporters.toHtml(targetLabel, Some(bytes.length), Some(mainP2s), Some(testP2s), ast.findings)))
+    if (failOnErr && errCnt > 0) {
+      System.err.println(s"[FAIL] --fail-on-error triggered with $errCnt AST ERROR finding(s).")
+      sys.exit(2)
+    }
   }
 
   private def runAuditCtf(args: Array[String]): Unit = {
