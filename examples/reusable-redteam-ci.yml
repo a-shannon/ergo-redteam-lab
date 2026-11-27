@@ -1,5 +1,6 @@
 # Drop-in GitHub Actions Security Workflow for ANY ErgoScript Repository
-# Uploads Ergo Red-Team static + mutation findings directly to GitHub Code Scanning (SARIF 2.1.0).
+# Downloads the prebuilt standalone fat JAR from GitHub Releases (~2 seconds, zero sbt compile!)
+# and uploads Ergo Red-Team findings directly to GitHub Code Scanning (SARIF 2.1.0).
 name: ErgoScript Red-Team Audit
 
 on: [push, pull_request]
@@ -16,13 +17,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: sbt/setup-sbt@v1
-      - name: Clone ergo-redteam-lab CLI
-        run: git clone --depth 1 https://github.com/a-shannon/ergo-redteam-lab.git /tmp/ergo-redteam-lab
+      - name: Download standalone ergo-redteam-lab v0.2.0 JAR
+        run: |
+          curl -fsSL -o /tmp/ergo-redteam-lab.jar \
+            https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.2.0/ergo-redteam-lab-0.2.0.jar
       - name: Audit ErgoScript Contract & Emit SARIF 2.1.0
         run: |
-          cd /tmp/ergo-redteam-lab
-          sbt --batch "run audit-file $GITHUB_WORKSPACE/contracts/my_contract.es --sarif $GITHUB_WORKSPACE/ergo-redteam.sarif --report-html $GITHUB_WORKSPACE/ergo-redteam.html --fail-on-error"
+          java -jar /tmp/ergo-redteam-lab.jar audit-file contracts/my_contract.es \
+            --sarif ergo-redteam.sarif \
+            --report-html ergo-redteam.html \
+            --fail-on-error
       - name: Upload SARIF to GitHub Code Scanning
         if: always()
         uses: github/codeql-action/upload-sarif@v3

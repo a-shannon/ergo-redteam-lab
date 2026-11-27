@@ -14,22 +14,33 @@ A practical, reusable open-source security toolkit for **Ergo Sigma v6 (`treeVer
 
 ## Drop-In Usage on Your Own ErgoScript Contracts
 
-```bash
-# 1. Audit ANY external .es file & generate GitHub SARIF 2.1.0 + JSON + HTML reports:
-sbt "run audit-file examples/vulnerable_escrow.es --sarif report.sarif --report-json report.json --report-html report.html"
+### Option A — Instant Standalone Fat JAR (Zero `sbt` Required! ~2s in CI)
 
-# 2. Gate CI on hardened contracts (exits non-zero if any ERROR finding exists):
-sbt "run audit-file examples/hardened_escrow.es --fail-on-error"
+Download the prebuilt fat JAR from **[GitHub Releases (`v0.2.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.2.0)** and run directly with Java 17+:
+
+```bash
+curl -fsSL -o ergo-redteam-lab.jar \
+  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.2.0/ergo-redteam-lab-0.2.0.jar
+
+# 1. Audit ANY external .es file & emit GitHub SARIF 2.1.0 + JSON + HTML:
+java -jar ergo-redteam-lab.jar audit-file your_contract.es --sarif report.sarif --report-json report.json --report-html report.html
+
+# 2. Gate CI on hardened contracts (exits non-zero on any ERROR finding):
+java -jar ergo-redteam-lab.jar audit-file your_contract.es --fail-on-error
 
 # 3. Inspect any compiled ErgoTree hex (header version, bytes, Testnet & Mainnet P2S):
-sbt "run audit-tree <ergoTreeHex>"
+java -jar ergo-redteam-lab.jar audit-tree <ergoTreeHex>
+```
 
-# 4. Run the full 25-mutator CTF battery and export SARIF / HTML reports:
+### Option B — From Source (`sbt`)
+
+```bash
+sbt "run audit-file examples/vulnerable_escrow.es --sarif report.sarif --report-json report.json --report-html report.html"
+sbt "run audit-file examples/hardened_escrow.es --fail-on-error"
 sbt "run audit-ctf --sarif ctf.sarif --report-html ctf.html"
-
-# 5. Run full tests + demo + official Ergo v6 node byte-for-byte parity:
 sbt "test" "run demo"
 sbt "run node-parity http://127.0.0.1:9052"
+sbt assembly   # rebuild standalone fat JAR
 ```
 
 See [examples/reusable-redteam-ci.yml](examples/reusable-redteam-ci.yml) to drop **GitHub Code Scanning SARIF** directly into your own Ergo repository's CI!
