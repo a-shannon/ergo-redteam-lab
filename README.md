@@ -14,33 +14,36 @@ A practical, reusable open-source security toolkit for **Ergo Sigma v6 (`treeVer
 
 ## Drop-In Usage on Your Own ErgoScript Contracts
 
-### Option A — 1-Line Composite GitHub Action (`v0.3.0` — Zero `sbt`, ~2s in CI!)
+### Option A — 1-Line Composite GitHub Action (`v0.4.0` — Zero `sbt`, ~2s in CI!)
 
 ```yaml
-- uses: a-shannon/ergo-redteam-lab@v0.3.0
+- uses: a-shannon/ergo-redteam-lab@v0.4.0
   with:
-    contract: contracts/my_contract.es   # or p2s-address: <any Mainnet/Testnet P2S>
+    directory: contracts                 # or contract: file.es | p2s-address: <P2S> | live-target: <boxId|P2S>
     sarif: ergo-redteam.sarif
     fail-on-error: 'true'
 ```
 
-### Option B — Instant Standalone Fat JAR (`v0.3.0`)
+### Option B — Instant Standalone Fat JAR (`v0.4.0`)
 
-Download the prebuilt fat JAR from **[GitHub Releases (`v0.3.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.3.0)** and run directly with Java 17+:
+Download the prebuilt fat JAR from **[GitHub Releases (`v0.4.0`)](https://github.com/a-shannon/ergo-redteam-lab/releases/tag/v0.4.0)** and run directly with Java 17+:
 
 ```bash
 curl -fsSL -o ergo-redteam-lab.jar \
-  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.3.0/ergo-redteam-lab-0.3.0.jar
+  https://github.com/a-shannon/ergo-redteam-lab/releases/download/v0.4.0/ergo-redteam-lab-0.4.0.jar
 
-# 1. Audit ANY external .es file (10 source rules + 5 compiled ErgoTree AST rules) & emit SARIF 2.1.0:
-java -jar ergo-redteam-lab.jar audit-file your_contract.es --sarif report.sarif --report-json report.json --report-html report.html
+# 1. Audit an entire directory of .es contracts (10 source + 8 compiled AST rules) into ONE SARIF 2.1.0 report:
+java -jar ergo-redteam-lab.jar audit-dir contracts/ --sarif report.sarif --report-html report.html --fail-on-error
 
-# 2. Audit ANY deployed Mainnet or Testnet P2S address directly at the compiled ErgoTree AST level!
-java -jar ergo-redteam-lab.jar audit-p2s <ergoP2SAddress> --sarif p2s.sarif
+# 2. Audit ANY live Ergo Mainnet or Testnet boxId or P2S address directly (read-only Explorer/Node API):
+java -jar ergo-redteam-lab.jar audit-live <MAINNET_OR_TESTNET_BOX_ID_OR_P2S> --network mainnet
 
-# 3. Inspect & AST-audit any compiled ErgoTree hex:
-java -jar ergo-redteam-lab.jar audit-tree <ergoTreeHex>
+# 3. Audit a single .es file or offline P2S / ErgoTree hex:
+java -jar ergo-redteam-lab.jar audit-file your_contract.es --sarif report.sarif --fail-on-error
+java -jar ergo-redteam-lab.jar audit-p2s <ergoP2SAddress>
 ```
+
+Calibrated across **10 live Ergo Mainnet P2S contracts (> 962,000 ERG combined)** and **5 live Testnet Sigma v6 covenants** with **0 false-positive ERRORs** — see [BENCHMARK_MAINNET.md](BENCHMARK_MAINNET.md) and [examples/.ergoredteam.yml](examples/.ergoredteam.yml).
 
 ### Option B — From Source (`sbt`)
 

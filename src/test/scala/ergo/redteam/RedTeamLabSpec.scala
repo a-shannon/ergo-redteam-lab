@@ -83,4 +83,59 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
       val tAst = ErgoTreeAstAnalyzer.analyzeTree(tTree, Some(tBytes))
       tAst.findings.map(_.ruleId) should contain("ERGO-AST-001")
     }
+
+  "RedTeamLabApp v0.4.0 (audit-dir, .ergoredteam.yml, audit-live parser & ERGO-AST-006..008)" should
+    "parse config/Explorer JSON, aggregate multi-file SARIF 2.1.0, and flag unguarded AvlTree/DHTuple bytecode" in {
+      val cfg = RedTeamLabApp.parseConfig(
+        """# sample config
+          |ignore-rules:
+          |  - ERGO-AST-004
+          |  - ERGO-SEC-010
+          |exclude: [wip/, scratch]
+          |fail-on-error: true
+          |""".stripMargin
+      )
+      cfg.ignoreRules shouldBe Set("ERGO-AST-004", "ERGO-SEC-010")
+      cfg.excludePaths shouldBe Seq("wip/", "scratch")
+      cfg.failOnError shouldBe Some(true)
+
+      val parsed = RedTeamLabApp.parseLiveBoxJson("""{"boxId":"aa","value":5000000000,"creationHeight":1926000,"ergoTree":"0008cd02","assets":[{"tokenId":"bb","amount":1}]}""")
+      parsed.isRight shouldBe true
+      parsed.toOption.get.ergoTreeHex shouldBe "0008cd02"
+      parsed.toOption.get.valueNano shouldBe Some(5000000000L)
+      parsed.toOption.get.assetsCount shouldBe 1
+
+      val multiSarif = AuditReporters.toMultiSarif210(Seq(
+        "examples/vulnerable_escrow.es" -> StaticAnalyzer.analyze(new String(Files.readAllBytes(Paths.get("examples/vulnerable_escrow.es")), StandardCharsets.UTF_8)),
+        "examples/hardened_escrow.es"   -> StaticAnalyzer.analyze(new String(Files.readAllBytes(Paths.get("examples/hardened_escrow.es")), StandardCharsets.UTF_8))
+      ))
+      multiSarif should include(""""version": "0.4.0"""")
+      multiSarif should include("ERGO-AST-006")
+      multiSarif should include("ERGO-AST-008")
+      multiSarif should include("examples/vulnerable_escrow.es")
+
+      // ERGO-AST-008: unguarded proveDHTuple in bytecode without NEQ/Exponentiate
+      val (dhTree, dhBytes) = WargameCatalog.compileV6(
+        """{
+          |  val g = SELF.R4[GroupElement].get
+          |  val h = SELF.R5[GroupElement].get
+          |  val u = SELF.R6[GroupElement].get
+          |  val v = SELF.R7[GroupElement].get
+          |  proveDHTuple(g, h, u, v)
+          |}""".stripMargin
+      )
+      ErgoTreeAstAnalyzer.analyzeTree(dhTree, Some(dhBytes)).findings.map(_.ruleId) should contain("ERGO-AST-008")
+
+      // ERGO-AST-006: AvlTree mutation without propositionBytes check
+      val (avlTree, avlBytes) = WargameCatalog.compileV6(
+        """{
+          |  val t = SELF.R4[AvlTree].get
+          |  val k = getVar[Coll[Byte]](0).getOrElse(Coll[Byte]())
+          |  val p = getVar[Coll[Byte]](1).getOrElse(Coll[Byte]())
+          |  val n = t.insert(Coll((k, Coll(1.toByte))), p)
+          |  sigmaProp(n.isDefined && OUTPUTS(0).R4[AvlTree].get == n.get)
+          |}""".stripMargin
+      )
+      ErgoTreeAstAnalyzer.analyzeTree(avlTree, Some(avlBytes)).findings.map(_.ruleId) should contain("ERGO-AST-006")
+    }
 }

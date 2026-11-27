@@ -1,6 +1,6 @@
 # 1-Line Drop-In GitHub Actions Security Workflow for ANY ErgoScript Repository
-# Runs static (ERGO-SEC-001..010) + compiled ErgoTree AST (ERGO-AST-001..005) checks
-# and uploads findings directly to GitHub Code Scanning (SARIF 2.1.0) in ~2 seconds!
+# Runs 10 static (ERGO-SEC-001..010) + 8 compiled ErgoTree AST (ERGO-AST-001..008) checks
+# across an entire contracts directory and uploads SARIF 2.1.0 to GitHub Code Scanning in ~2 seconds!
 name: ErgoScript Red-Team Audit
 
 on: [push, pull_request]
@@ -17,10 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Run Ergo Red-Team Security Audit (1-Line Action!)
-        uses: a-shannon/ergo-redteam-lab@v0.3.0
+      - name: Run Ergo Red-Team Security Audit v0.4.0 (1-Line Action!)
+        uses: a-shannon/ergo-redteam-lab@v0.4.0
         with:
-          contract: contracts/my_contract.es
+          directory: contracts
           sarif: ergo-redteam.sarif
           report-html: ergo-redteam.html
           fail-on-error: 'true'

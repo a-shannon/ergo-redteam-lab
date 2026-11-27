@@ -1,6 +1,6 @@
 ThisBuild / scalaVersion := "2.13.16"
 ThisBuild / organization := "io.github.a-shannon"
-ThisBuild / version      := "0.3.0"
+ThisBuild / version      := "0.4.0"
 
 lazy val root = (project in file("."))
   .settings(

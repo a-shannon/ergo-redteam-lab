@@ -1,0 +1,14 @@
+# Optional project configuration for `ergo-redteam-lab` v0.4.0 (`audit-dir` / `audit-file`)
+# Copy to your repository root as `.ergoredteam.yml`.
+
+# Suppress specific advisory rules by ID when intentionally accepted:
+ignore-rules:
+  - ERGO-SEC-010
+
+# Substrings of relative paths to skip during recursive `audit-dir` scans:
+exclude:
+  - scratch/
+  - wip/
+
+# Fail CI with exit code 2 if any ERROR finding remains:
+fail-on-error: true

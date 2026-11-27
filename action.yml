@@ -1,5 +1,5 @@
 name: 'Ergo Red-Team Security Audit'
-description: 'Drop-in ErgoScript static + compiled ErgoTree AST security scanner emitting GitHub Code Scanning SARIF 2.1.0 (~2s, zero sbt).'
+description: 'Drop-in ErgoScript source + compiled ErgoTree AST + live Mainnet/Testnet P2S auditor emitting GitHub Code Scanning SARIF 2.1.0 (~2s, zero sbt).'
 author: 'A. Shannon'
 branding:
   icon: 'shield'
@@ -7,11 +7,23 @@ branding:
 
 inputs:
   contract:
-    description: 'Path to an ErgoScript (.es) file to audit (mutually exclusive with p2s-address)'
+    description: 'Path to a single ErgoScript (.es) file to audit'
+    required: false
+    default: ''
+  directory:
+    description: 'Path to a directory of ErgoScript (.es) contracts to scan recursively (emits unified multi-file SARIF 2.1.0)'
     required: false
     default: ''
   p2s-address:
-    description: 'Optional deployed Mainnet/Testnet P2S address to audit at the compiled ErgoTree AST level'
+    description: 'Optional deployed Mainnet/Testnet P2S address to audit offline from compiled ErgoTree bytecode'
+    required: false
+    default: ''
+  live-target:
+    description: 'Optional live Mainnet/Testnet P2S address OR 64-hex boxId to inspect read-only via Ergo Explorer/Node API'
+    required: false
+    default: ''
+  config:
+    description: 'Optional path to .ergoredteam.yml config (ignore-rules, exclude, fail-on-error)'
     required: false
     default: ''
   env:
@@ -33,7 +45,7 @@ inputs:
   version:
     description: 'ergo-redteam-lab Release tag to download'
     required: false
-    default: 'v0.3.0'
+    default: 'v0.4.0'
 
 runs:
   using: 'composite'
@@ -50,13 +62,20 @@ runs:
       shell: bash
       run: |
         ARGS=()
-        if [ -n "${{ inputs.p2s-address }}" ]; then
+        if [ -n "${{ inputs.live-target }}" ]; then
+          ARGS+=("audit-live" "${{ inputs.live-target }}")
+        elif [ -n "${{ inputs.directory }}" ]; then
+          ARGS+=("audit-dir" "${{ inputs.directory }}")
+        elif [ -n "${{ inputs.p2s-address }}" ]; then
           ARGS+=("audit-p2s" "${{ inputs.p2s-address }}")
         elif [ -n "${{ inputs.contract }}" ]; then
           ARGS+=("audit-file" "${{ inputs.contract }}")
         else
-          echo "ERROR: provide either 'contract' or 'p2s-address' input." >&2
+          echo "ERROR: provide one of 'contract', 'directory', 'p2s-address', or 'live-target'." >&2
           exit 1
+        fi
+        if [ -n "${{ inputs.config }}" ]; then
+          ARGS+=("--config" "${{ inputs.config }}")
         fi
         if [ -n "${{ inputs.env }}" ]; then
           # shellcheck disable=SC2206

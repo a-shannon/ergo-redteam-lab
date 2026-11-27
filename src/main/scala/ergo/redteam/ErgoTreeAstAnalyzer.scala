@@ -31,7 +31,10 @@ object ErgoTreeAstAnalyzer {
     StaticAnalyzer.RuleMeta("ERGO-AST-002", StaticAnalyzer.Warning, "Legacy ErgoTree Header or Byte-Budget Risk", "Contract uses pre-v6 ErgoTree version (< 3) or approaches Ergo's 4,096 B script size consensus limit."),
     StaticAnalyzer.RuleMeta("ERGO-AST-003", StaticAnalyzer.Error,   "Compiled AST Reads DataInputs Without Token Auth", "Bytecode accesses Context.dataInputs without any ExtractBoxTokens / token-check node in the compiled tree."),
     StaticAnalyzer.RuleMeta("ERGO-AST-004", StaticAnalyzer.Warning, "Compiled AST Uses Unsafe OptionGet(GetVar)", "Bytecode contains raw OptionGet over GetVar (Sigma IR hoisting crash risk on 0-var branches)."),
-    StaticAnalyzer.RuleMeta("ERGO-AST-005", StaticAnalyzer.Warning, "Compiled AST Mutates AvlTree Without Full Equality", "Bytecode calls AvlTree insert/update/remove without an EQ comparison pinning successor AvlTree flags + digest.")
+    StaticAnalyzer.RuleMeta("ERGO-AST-005", StaticAnalyzer.Warning, "Compiled AST Mutates AvlTree Without Full Equality", "Bytecode calls AvlTree insert/update/remove without an EQ comparison pinning successor AvlTree flags + digest."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-006", StaticAnalyzer.Warning, "AvlTree Mutation Without PropositionBytes Lock", "Bytecode mutates an AvlTree without referencing propositionBytes to lock stateful script continuation."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-007", StaticAnalyzer.Warning, "Output Token Inspection Without SELF Token Binding", "Bytecode inspects tokens on OUTPUTS without referencing SELF.tokens (or DataInputs), risking token-strip/injection."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-008", StaticAnalyzer.Warning, "ProveDHTuple Without Identity-Point Guard", "Compiled AST contains ProveDHTuple without an Exponentiate/NEQ/identity-point guard against point-at-infinity.")
   )
 
   private def walkNodes(root: Any): Seq[Any] = {
@@ -176,6 +179,46 @@ object ErgoTreeAstAnalyzer {
         "Compiled AST Mutates AvlTree Without Full Equality",
         "Compiled ErgoTree executes an `AvlTree` mutation without an `EQ` check pinning the resulting successor `AvlTree`.",
         "Verify `succ.R*[AvlTree].get == nextTreeO.get` to preserve flags, keyLength, and digest."
+      )
+    }
+
+    // ERGO-AST-006: AvlTree mutation without propositionBytes script continuation lock
+    if (mutatesAvl && !prims.contains("PropositionBytes")) {
+      out += StaticAnalyzer.StaticFinding(
+        "ERGO-AST-006", StaticAnalyzer.Warning, 1,
+        "AvlTree Mutation Without PropositionBytes Lock",
+        "Compiled ErgoTree mutates an `AvlTree` without inspecting `propositionBytes`, risking covenant script substitution.",
+        "Pin `OUTPUTS(0).propositionBytes == SELF.propositionBytes` alongside full `AvlTree` equality."
+      )
+    }
+
+    // ERGO-AST-007: Inspects OUTPUTS + tokens without inspecting SELF.tokens (excluding DataInputs-only oracle reads)
+    val inspectsOutputs = names.contains("Outputs") || mcNames.contains("OUTPUTS")
+    val hasSelfTokens = nodes.exists {
+      case p: Product if p.getClass.getSimpleName.contains("ExtractBoxTokens") && p.productIterator.exists(_.getClass.getSimpleName.contains("Self")) => true
+      case mc: MethodCall if mc.method.name == "tokens" && mc.obj.getClass.getSimpleName.contains("Self") => true
+      case _ => false
+    }
+    if (inspectsOutputs && checksTokens && !hasSelfTokens && !readsDataInputs && !prims.contains("SelfIdBinding")) {
+      out += StaticAnalyzer.StaticFinding(
+        "ERGO-AST-007", StaticAnalyzer.Warning, 1,
+        "Output Token Inspection Without SELF Token Binding",
+        "Compiled ErgoTree inspects `.tokens` and `OUTPUTS` without reading `SELF.tokens` or `SELF.id`, risking token stripping or unrelated token injection.",
+        "Verify `SELF.tokens` preservation (`OUTPUTS(0).tokens == SELF.tokens`) or pin exact singleton NFT IDs on both `SELF` and successor."
+      )
+    }
+
+    // ERGO-AST-008: ProveDHTuple without identity-point / NEQ / Exponentiate guard
+    val hasDh = prims.contains("ProveDHTuple")
+    val hasIdentityGuard =
+      names.exists(n => n.contains("Exponentiate") || n == "NEQ" || n.contains("GroupGenerator")) ||
+      tree.constants.exists(c => c.tpe == SGroupElement && c.value.toString.contains("Infinity"))
+    if (hasDh && !hasIdentityGuard) {
+      out += StaticAnalyzer.StaticFinding(
+        "ERGO-AST-008", StaticAnalyzer.Warning, 1,
+        "ProveDHTuple Without Identity-Point Guard",
+        "Compiled ErgoTree uses `proveDHTuple` without an observable `NEQ` / `Exponentiate` / point-at-infinity guard.",
+        "Reject `pt == groupGenerator.exp(0.toBigInt)` before passing untrusted `GroupElement` values into `proveDHTuple`."
       )
     }
 
