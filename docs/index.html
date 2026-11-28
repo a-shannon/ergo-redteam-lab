@@ -55,19 +55,19 @@
 <header>
   <div class="wrap">
     <div class="badges">
-      <span class="badge">v0.5.0 Drop-In Audit CLI + 1-Line GitHub Action</span>
+      <span class="badge">v0.5.0 Live on GitHub Marketplace + Docker GHCR</span>
       <span class="badge green">18 Rules (10 SEC + 8 AST) · init-fuzz 25-Mutator Generator</span>
-      <span class="badge cyan">audit-live Mainnet/Testnet · audit-dir · Marketplace Ready</span>
+      <span class="badge cyan">30/30 Live Mainnet P2S Calibrated (>964k ERG, 0 FP ERRORs)</span>
     </div>
-    <h1>Ergo Red-Team Lab v0.5.0 — Auditor, Live Mainnet P2S &amp; <code>init-fuzz</code></h1>
+    <h1>Ergo Red-Team Lab v0.5.0 — Marketplace Action, Live Mainnet P2S &amp; <code>init-fuzz</code></h1>
     <p class="sub">
-      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side auditing, drop a <strong>1-line GitHub Action</strong> (<code>uses: a-shannon/ergo-redteam-lab@v0.4.0</code>) to scan an entire <code>contracts/</code> directory into SARIF 2.1.0, or audit any live Ergo Mainnet/Testnet <code>boxId</code> or P2S via <code>audit-live</code> (calibrated across 10 live Mainnet contracts with 0 false-positive ERRORs)!
+      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side auditing, drop our <a href="https://github.com/marketplace/actions/ergo-red-team-security-audit" target="_blank" rel="noopener"><strong>GitHub Marketplace Action</strong></a> (<code>uses: a-shannon/ergo-redteam-lab@v0.5.0</code>) to scan an entire <code>contracts/</code> directory into SARIF 2.1.0, or audit any live Ergo Mainnet/Testnet <code>boxId</code> or P2S via <code>audit-live</code> (calibrated across <strong>30 unique live Mainnet contracts > 964,096 ERG + 5 Testnet Sigma v6 covenants = 35 live contracts with 0 false-positive ERRORs</strong>)!
     </p>
     <div class="metrics">
       <div class="metric"><div class="k">Static + AST Rules</div><div class="v">10 SEC + 8 AST</div><div class="s ok">Source + Compiled ErgoTree bytecode</div></div>
-      <div class="metric"><div class="k">CI Directory Scan</div><div class="v">audit-dir + Action</div><div class="s ok">Unified SARIF 2.1.0 + .ergoredteam.yml</div></div>
-      <div class="metric"><div class="k">Live On-Chain Audit</div><div class="v">audit-live</div><div class="s ok">10/10 Mainnet P2S calibrated (0 FP ERR)</div></div>
-      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">6 real eUTXO CTF classes (100% patch)</div></div>
+      <div class="metric"><div class="k">CI &amp; Distribution</div><div class="v">Marketplace + GHCR</div><div class="s ok">SARIF 2.1.0 + Docker + pre-commit hook</div></div>
+      <div class="metric"><div class="k">Live On-Chain Audit</div><div class="v">30/30 Mainnet P2S</div><div class="s ok">>964k ERG calibrated (0.0% FP ERROR)</div></div>
+      <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">init-fuzz generator + 6 CTF classes</div></div>
     </div>
   </div>
 </header>
@@ -87,15 +87,18 @@
       <div>
         <textarea id="es-input" oninput="runStaticAudit()"></textarea>
         <h3 style="margin-top:12px;font-size:14px;">1-Line GitHub Action, <code>init-fuzz</code> Generator &amp; Live Mainnet CLI (v0.5.0)</h3>
-        <pre id="cli-snippet"># 1-line GitHub Action (scan contracts/ -> GitHub Code Scanning SARIF 2.1.0):
+        <pre id="cli-snippet"># 1-line GitHub Marketplace Action (SARIF 2.1.0 Code Scanning):
 - uses: a-shannon/ergo-redteam-lab@v0.5.0
   with: { directory: contracts, fail-on-error: true }
+
+# Or run via Docker (GHCR, zero local Java setup):
+docker run --rm -v "$PWD:/workspace" ghcr.io/a-shannon/ergo-redteam-lab:0.5.0 audit-dir /workspace/contracts --fail-on-error
 
 # Generate a ready-to-run 25-mutator ScalaTest Red-Team suite for YOUR contract:
 java -jar ergo-redteam-lab-0.5.0.jar init-fuzz contracts/my_vault.es --out MyVaultRedTeamFuzzSpec.scala
 
-# Or inspect any live Ergo Mainnet/Testnet boxId or P2S address directly (read-only):
-java -jar ergo-redteam-lab-0.5.0.jar audit-live &lt;BOX_ID_OR_P2S&gt; --network mainnet</pre>
+# Copyable README badge:
+[![Audited by Ergo Red-Team](https://img.shields.io/badge/Audited_by-Ergo_Red--Team_v0.5-38bdf8?logo=github)](https://github.com/marketplace/actions/ergo-red-team-security-audit)</pre>
       </div>
       <div>
         <div id="static-badge" style="margin-bottom:10px;"></div>

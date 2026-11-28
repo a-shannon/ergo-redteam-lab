@@ -1,0 +1,56 @@
+name: Ergo Red-Team SARIF Demo
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  sarif-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Live dogfood of our own GitHub Marketplace Action!
+      # Scans examples/ (hardened_escrow.es = 0 ERRORs, vulnerable_escrow.es = intentional findings)
+      - name: Run Ergo Red-Team Security Audit (Marketplace Action)
+        uses: a-shannon/ergo-redteam-lab@v0.5.0
+        with:
+          directory: examples/
+          config: examples/.ergoredteam.yml
+          sarif: ergo-redteam.sarif
+          report-html: ergo-redteam-report.html
+          fail-on-error: 'false'
+
+      - name: Verify hardened_escrow.es passes strict gate
+        uses: a-shannon/ergo-redteam-lab@v0.5.0
+        with:
+          contract: examples/hardened_escrow.es
+          sarif: hardened-only.sarif
+          fail-on-error: 'true'
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: ergo-redteam.sarif
+          category: ergo-redteam-examples
+
+      - name: Upload HTML Audit Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ergo-redteam-sarif-demo-report
+          path: |
+            ergo-redteam.sarif
+            ergo-redteam-report.html

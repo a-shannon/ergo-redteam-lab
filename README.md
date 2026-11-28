@@ -1,6 +1,8 @@
 # Ergo Red-Team Lab — Drop-In ErgoScript Audit CLI, SARIF 2.1.0 Scanner & 25-Mutator eUTXO Fuzzer
 
 [![CI](https://github.com/a-shannon/ergo-redteam-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/a-shannon/ergo-redteam-lab/actions/workflows/ci.yml)
+[![SARIF Demo](https://github.com/a-shannon/ergo-redteam-lab/actions/workflows/redteam-sarif.yml/badge.svg)](https://github.com/a-shannon/ergo-redteam-lab/actions/workflows/redteam-sarif.yml)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Ergo%20Red--Team%20v0.5.0-38bdf8?logo=github)](https://github.com/marketplace/actions/ergo-red-team-security-audit)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Live Interactive Wargame & Browser ErgoScript Static Auditor:** [https://a-shannon.github.io/ergo-redteam-lab/](https://a-shannon.github.io/ergo-redteam-lab/)
@@ -46,9 +48,34 @@ java -jar ergo-redteam-lab.jar audit-file your_contract.es --sarif report.sarif 
 java -jar ergo-redteam-lab.jar audit-p2s <ergoP2SAddress>
 ```
 
-Calibrated across **10 live Ergo Mainnet P2S contracts (> 962,000 ERG combined)** and **5 live Testnet Sigma v6 covenants** with **0 false-positive ERRORs** — see [BENCHMARK_MAINNET.md](BENCHMARK_MAINNET.md) and [examples/.ergoredteam.yml](examples/.ergoredteam.yml).
+Calibrated across **30 unique live Ergo Mainnet P2S contracts (> 964,000 ERG combined)** and **5 live Testnet Sigma v6 covenants (35 live on-chain contracts total)** with **100% parse rate and 0 false-positive ERRORs** — see [BENCHMARK_MAINNET.md](BENCHMARK_MAINNET.md), live SARIF workflow [`.github/workflows/redteam-sarif.yml`](.github/workflows/redteam-sarif.yml), and [examples/.ergoredteam.yml](examples/.ergoredteam.yml).
 
-### Option B — From Source (`sbt`)
+### Option C — Docker (GHCR, Zero Java Setup)
+
+```bash
+docker run --rm -v "$PWD:/workspace" ghcr.io/a-shannon/ergo-redteam-lab:0.5.0 \
+  audit-dir /workspace/contracts --sarif /workspace/report.sarif --fail-on-error
+```
+
+### Option D — `pre-commit` Hook (Catch eUTXO Bugs Before Committing)
+
+Add to your project's `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/a-shannon/ergo-redteam-lab
+    rev: v0.5.0
+    hooks:
+      - id: ergo-redteam-audit
+```
+
+### Add the Badge to Your Ergo Repository
+
+```markdown
+[![Audited by Ergo Red-Team](https://img.shields.io/badge/Audited_by-Ergo_Red--Team_v0.5-38bdf8?logo=github)](https://github.com/marketplace/actions/ergo-red-team-security-audit)
+```
+
+### Option E — From Source (`sbt`)
 
 ```bash
 sbt "run audit-file examples/vulnerable_escrow.es --sarif report.sarif --report-json report.json --report-html report.html"
