@@ -21,6 +21,11 @@ import scala.util.{Success, Try}
 /**
   * Reusable 25-Mutator eUTXO Adversarial Mutation Fuzzer running on official Ergo `sigma-state 6.0.3` (Sigma v6).
   *
+  * Scope note: `RedTeamFuzzer` evaluates **script-level `SigmaPropProver` / `SigmaPropVerifier` checks only**
+  * (not full-node transaction consensus validation such as EIP-39 `txMonotonicHeight`, ERG/token conservation,
+  * or max box/transaction size). Mutators like `M16` craft EIP-39-compliant stale `creationHeight` values
+  * (`SELF.creationHeight`) that also pass a real Ergo 5.0+/6.x node.
+  *
   * Give `RedTeamFuzzer.audit(scenario)` ANY valid Ergo spending transaction and it automatically generates and executes
   * up to 25 concrete hostile eUTXO mutations across 6 real Ergo vulnerability classes, returning exact pass/breach
   * telemetry and a 0..100% Hardening Score.
@@ -177,7 +182,7 @@ object RedTeamFuzzer {
   private def evalMutant(id: String, cat: String, desc: String)(attempt: => Try[(Boolean, Long)]): MutationResult =
     attempt match {
       case Success((true, cost)) =>
-        MutationResult(id, cat, desc, Exploited, s"BREACH: hostile tx verified TRUE (cost=$cost)")
+        MutationResult(id, cat, desc, Exploited, s"SCRIPT BREACH: hostile tx verified TRUE in SigmaPropVerifier (cost=$cost)")
       case _ =>
         MutationResult(id, cat, desc, Blocked, "Rejected by ErgoScript")
     }
@@ -387,14 +392,17 @@ object RedTeamFuzzer {
     })
 
     // === CLASS 4: TIME, RENT & HEIGHT MANIPULATION (4 mutators) ===
-    // 16. CreationHeightBackdate
+    // 16. CreationHeightBackdate (EIP-39-compliant stale SELF.creationHeight that passes real Ergo 5.0+/6.x nodes!)
     results += (out0 match {
       case Some(o) if scenario.strictRentFreshness =>
-        val backdated = cloneCandidate(o, creationHeight = math.max(0, scenario.height - 800_000))
-        evalMutant("M16_CreationHeightBackdate", "Time & Rent", "Backdates OUTPUTS(0).creationInfo._1 by 800,000 blocks (storage-rent grief)")(
+        val staleH =
+          if (scenario.inputBox.creationHeight < scenario.height) scenario.inputBox.creationHeight
+          else math.max(0, scenario.height - 800_000)
+        val backdated = cloneCandidate(o, creationHeight = staleH)
+        evalMutant("M16_CreationHeightBackdate", "Time & Rent", "Leaves OUTPUTS(0).creationInfo._1 stale at SELF.creationHeight (EIP-39 compliant; defeats storage-rent refresh)")(
           runSingle(scenario.inputBox, backdated +: scenario.outputs.drop(1), scenario.height, scenario.ext, scenario.dataInputs, scenario.secrets)
         )
-      case _ => na("M16_CreationHeightBackdate", "Time & Rent", "Creation height backdate", "Not a storage-rent freshness target")
+      case _ => na("M16_CreationHeightBackdate", "Time & Rent", "Stale creationHeight (SELF.creationHeight)", "Not a storage-rent freshness target")
     })
 
     // 17. PrematureHeightSpend (height - 1)
@@ -411,11 +419,11 @@ object RedTeamFuzzer {
       )
     } else na("M18_FarPastHeightSpend", "Time & Rent", "Far-past height spend", "Scenario not height-gated"))
 
-    // 19. NegativeCreationHeightSpoof (0 creationHeight on rent target)
+    // 19. ZeroCreationHeight (script-level check; Ergo 5.0+ full nodes also reject creationHeight < max(input.creationHeight) via EIP-39)
     results += (out0 match {
       case Some(o) if scenario.strictRentFreshness =>
         val zeroH = cloneCandidate(o, creationHeight = 0)
-        evalMutant("M19_ZeroCreationHeight", "Time & Rent", "Sets OUTPUTS(0).creationInfo._1 = 0 (instant miner rent sweep)")(
+        evalMutant("M19_ZeroCreationHeight", "Time & Rent", "Sets OUTPUTS(0).creationInfo._1 = 0 (script-level check; Ergo 5.0+ nodes also reject via EIP-39 monotonic height)")(
           runSingle(scenario.inputBox, zeroH +: scenario.outputs.drop(1), scenario.height, scenario.ext, scenario.dataInputs, scenario.secrets)
         )
       case _ => na("M19_ZeroCreationHeight", "Time & Rent", "Zero creationHeight", "Not a storage-rent freshness target")

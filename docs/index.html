@@ -142,7 +142,10 @@ const SAMPLES = {
   hard: `{\n  // Hardened Sigma v6 example — 0 ERRORs, 0 WARNINGs\n  val oracleNftId = fromBase16("1111111111111111111111111111111111111111111111111111111111111111")\n  val sellerHash  = fromBase16("2222222222222222222222222222222222222222222222222222222222222222")\n  val mode        = getVar[Long](0).getOrElse(0L)\n  val ok = if (mode == 1L && CONTEXT.dataInputs.size >= 1 && OUTPUTS.size >= 1) {\n    val oracle = CONTEXT.dataInputs(0)\n    val oAuth  = oracle.tokens.size >= 1 && oracle.tokens(0)._1 == oracleNftId && oracle.tokens(0)._2 == 1L\n    val price  = oracle.R4[Long].getOrElse(0L)\n    val payOut = OUTPUTS(0)\n    oAuth && price >= 1000L &&\n    blake2b256(payOut.propositionBytes) == sellerHash &&\n    payOut.value >= 5000000000L &&\n    payOut.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id\n  } else false\n  sigmaProp(ok)\n}`
 };
 
-function stripComment(l) { const i = l.indexOf('//'); return i >= 0 ? l.slice(0, i) : l; }
+function stripComments(src) {
+  const noBlock = src.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+  return noBlock.split('\n').map(l => { const i = l.indexOf('//'); return i >= 0 ? l.slice(0, i) : l; });
+}
 function firstLine(lines, re) {
   for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) return i + 1;
   return 1;
@@ -150,17 +153,36 @@ function firstLine(lines, re) {
 
 function runStaticAudit() {
   const src = document.getElementById('es-input').value || '';
-  const rawLines = src.replace(/\r\n/g, '\n').split('\n');
-  const cleanLines = rawLines.map(stripComment);
+  const cleanLines = stripComments(src);
   const clean = cleanLines.join('\n');
   const findings = [];
 
+  let depth = 0;
   cleanLines.forEach((l, i) => {
-    if (/getVar\s*\[[^\]]+\]\s*\([^)]+\)\s*\.get\b/.test(l))
-      findings.push({ id: 'ERGO-SEC-001', sev: 'ERROR', line: i + 1, title: 'Unguarded getVar().get Hoisting Trap', fix: 'Use getVar[T](id).getOrElse(safeDefault).' });
+    const startDepth = depth;
+    if (/getVar\s*\[[^\]]+\]\s*\([^)]+\)\s*\.get\b/.test(l)) {
+      const branchLocal = startDepth >= 2 || /\bif\s*\([^)]*\).*getVar\s*\[[^\]]+\]\s*\([^)]+\)\s*\.get\b/.test(l);
+      findings.push({ id: 'ERGO-SEC-001', sev: branchLocal ? 'WARNING' : 'ERROR', line: i + 1, title: 'Unguarded getVar().get Hoisting / Evaluation Trap', fix: 'Keep .get single-use inside a guarded if arm, or fail closed via .isDefined / .map(...).getOrElse(false).' });
+    }
+    depth += (l.match(/\{/g) || []).length - (l.match(/\}/g) || []).length;
   });
-  if (/dataInputs\s*\(/.test(clean) && !clean.includes('.tokens'))
-    findings.push({ id: 'ERGO-SEC-002', sev: 'ERROR', line: firstLine(cleanLines, /dataInputs\s*\(/), title: 'Unauthenticated CONTEXT.dataInputs Read', fix: 'Verify oracle.tokens(0) == (expectedOracleNftId, 1L).' });
+  if (/dataInputs\s*(?:\(|\.(?:exists|forall|filter|map|fold)\b)/.test(clean)) {
+    const directDiTok = /dataInputs\s*\([^)]*\)\s*\.tokens\b/.test(clean);
+    const collAliases = [...clean.matchAll(/\bval\s+(\w+)\s*=\s*(?:CONTEXT\.)?dataInputs\b(?!\s*\()/g)].map(m => m[1]);
+    const elemAliases = [
+      ...[...clean.matchAll(/\bval\s+(\w+)\s*=\s*(?:CONTEXT\.)?dataInputs\s*\(/g)].map(m => m[1]),
+      ...[...clean.matchAll(/dataInputs\s*\.\s*(?:exists|forall|filter|map|fold)\s*\(\s*\{\s*\(\s*(\w+)/g)].map(m => m[1])
+    ];
+    collAliases.forEach(c => {
+      [...clean.matchAll(new RegExp(`\\bval\\s+(\\w+)\\s*=\\s*${c}\\s*\\(`, 'g'))].forEach(m => elemAliases.push(m[1]));
+      [...clean.matchAll(new RegExp(`\\b${c}\\s*\\.\\s*(?:exists|forall|filter|map|fold)\\s*\\(\\s*\\{\\s*\\(\\s*(\\w+)`, 'g'))].forEach(m => elemAliases.push(m[1]));
+    });
+    const hasDiTok = directDiTok
+      || collAliases.some(c => new RegExp(`\\b${c}\\s*\\([^)]*\\)\\s*\\.tokens\\b`).test(clean))
+      || elemAliases.some(e => new RegExp(`\\b${e}\\s*\\.tokens\\b`).test(clean));
+    if (!hasDiTok)
+      findings.push({ id: 'ERGO-SEC-002', sev: 'ERROR', line: firstLine(cleanLines, /dataInputs\s*(?:\(|\.)/), title: 'Unauthenticated CONTEXT.dataInputs Read', fix: 'Verify oracle.tokens(0) == (expectedOracleNftId, 1L) on the data-input box itself.' });
+  }
   if ((/OUTPUTS\s*\(\s*\d+\s*\)\s*\.value/.test(clean) || /OUTPUTS\.exists/.test(clean)) && !clean.includes('SELF.id') && !clean.includes('SELF.tokens') && !clean.includes('SELF.propositionBytes'))
     findings.push({ id: 'ERGO-SEC-003', sev: 'WARNING', line: firstLine(cleanLines, /OUTPUTS/), title: 'Potential eUTXO Double-Satisfaction', fix: 'Bind payoutOut.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id.' });
   if (/(OUTPUTS\s*\(\s*0\s*\)\s*\.R[4-9]|succ\s*\.R[4-9])/.test(clean) && clean.includes('SELF.R') && !clean.includes('propositionBytes == SELF.propositionBytes') && !clean.includes('SELF.propositionBytes ==') && !clean.includes('blake2b256(') && !clean.includes('SELF.id'))
@@ -169,10 +191,19 @@ function runStaticAudit() {
     findings.push({ id: 'ERGO-SEC-005', sev: 'WARNING', line: firstLine(cleanLines, /OUTPUTS\s*\(\s*[1-9]/), title: 'Unchecked OUTPUTS(k) Index Access', fix: 'Guard with OUTPUTS.size >= k + 1.' });
   if (/(sha256|blake2b256)\s*\(/.test(clean) && clean.includes('getVar[Coll[Byte]]') && !clean.includes('.size =='))
     findings.push({ id: 'ERGO-SEC-006', sev: 'WARNING', line: firstLine(cleanLines, /(sha256|blake2b256)/), title: 'Unbounded Hash Preimage Length', fix: 'Require exact preimage.size == 32 before hashing.' });
-  if (/\.(insert|update|remove)\s*\(/.test(clean) && !clean.includes('enabledOperations') && !clean.includes('nextTree') && !clean.includes('== '))
-    findings.push({ id: 'ERGO-SEC-007', sev: 'WARNING', line: firstLine(cleanLines, /\.(insert|update|remove)/), title: 'Unchecked AvlTree Flags or Continuation', fix: 'Compare full AvlTree equality (succTree == nextTree).' });
-  if (/(refresh|rent|immortal)/i.test(src) && !clean.includes('creationInfo'))
-    findings.push({ id: 'ERGO-SEC-008', sev: 'WARNING', line: firstLine(rawLines, /(refresh|rent|immortal)/i), title: 'Missing EIP-39 Storage-Rent Creation Height Guard', fix: 'Enforce succ.creationInfo._1 >= HEIGHT - 50.' });
+  if (/\.(insert|update|remove)\s*\(/.test(clean)) {
+    const hasOps = clean.includes('enabledOperations');
+    const digestOnly = /\.digest\s*==|==\s*[^\n&|;]*\.digest\b/.test(clean);
+    const mutVars = [...clean.matchAll(/\bval\s+(\w+)\s*=[^\n]*\.(?:insert|update|remove)\s*\(/g)].map(m => m[1]);
+    const fullEq = /R[4-9]\s*\[\s*AvlTree\s*\]\s*\.get\s*==/.test(clean)
+      || /==\s*[^\n&|;]*R[4-9]\s*\[\s*AvlTree\s*\]\s*\.get(?!\s*\.)/.test(clean)
+      || mutVars.some(v => new RegExp(`(?:==\\s*${v}(?:\\.get)?(?!\\s*\\.)|\\b${v}(?:\\.get)?\\s*==)`).test(clean));
+    if (!hasOps && (digestOnly || !fullEq))
+      findings.push({ id: 'ERGO-SEC-007', sev: 'WARNING', line: firstLine(cleanLines, /\.(insert|update|remove)/), title: 'Unchecked AvlTree Flags or Continuation', fix: 'Compare full AvlTree equality (succTree == nextTree), never .digest alone.' });
+  }
+  const rentRe = /(?:\b(?:rent|refresh|immortal)\b|[a-z](?:Rent|Refresh|Immortal)(?=[A-Z0-9_]|\b)|\b(?:rent|refresh|immortal)[A-Z])/;
+  if ((/\b(rent|refresh|immortal)\b/i.test(clean) || rentRe.test(clean)) && !clean.includes('creationInfo'))
+    findings.push({ id: 'ERGO-SEC-008', sev: 'WARNING', line: firstLine(cleanLines, /\b(rent|refresh|immortal)\b/i), title: 'Missing Storage-Rent Creation-Height Freshness Guard', fix: 'Enforce succ.creationInfo._1 >= HEIGHT - 50 (EIP-39 monotonic height alone does not prevent stale SELF.creationHeight).' });
   if (/proveDHTuple\s*\(/.test(clean) && !clean.includes('exp(0.toBigInt)') && !clean.includes('identity'))
     findings.push({ id: 'ERGO-SEC-009', sev: 'ERROR', line: firstLine(cleanLines, /proveDHTuple/), title: 'Unchecked GroupElement Point-at-Infinity', fix: 'Reject pt == groupGenerator.exp(0.toBigInt).' });
   cleanLines.forEach((l, i) => {
@@ -219,16 +250,16 @@ const CHALLENGES = [
     safeNote: 'Always lock propositionBytes == SELF.propositionBytes, exact tokens == SELF.tokens, and singleton uniqueness in INPUTS!'
   },
   {
-    id: 'CTF-03', name: 'RentRefreshVault', vulnClass: 'Storage-Rent CreationHeight Backdating',
-    desc: 'Allows permissionless storage-rent refresh after 3 years, but forgets to bound OUTPUTS(0).creationInfo._1! An attacker sets creationHeight = 0 so a miner immediately drains the vault via storage rent.',
-    vulnCode: `// VULNERABLE (84.6% score — 2 CRITICAL BREACHES)\nsigmaProp(\n  hasNft && uniqueSingleton &&\n  HEIGHT >= SELF.creationInfo._1 + 788400 &&\n  OUTPUTS(0).propositionBytes == SELF.propositionBytes &&\n  OUTPUTS(0).tokens == SELF.tokens &&\n  OUTPUTS(0).value >= SELF.value\n  // MISSING: OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 !\n)`,
+    id: 'CTF-03', name: 'RentRefreshVault', vulnClass: 'Stale CreationHeight Storage-Rent Grief',
+    desc: 'Allows permissionless storage-rent refresh after 3 years, but forgets to bound OUTPUTS(0).creationInfo._1! Even under Ergo 5.0+ EIP-39 monotonic height, an attacker sets OUTPUTS(0).creationHeight = SELF.creationHeight, leaving the 3-year-old clock un-refreshed so miners can still collect storage rent.',
+    vulnCode: `// VULNERABLE (84.6% score — 2 SCRIPT BREACHES)\nsigmaProp(\n  hasNft && uniqueSingleton &&\n  HEIGHT >= SELF.creationInfo._1 + 788400 &&\n  OUTPUTS(0).propositionBytes == SELF.propositionBytes &&\n  OUTPUTS(0).tokens == SELF.tokens &&\n  OUTPUTS(0).value >= SELF.value\n  // MISSING: OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 !\n)`,
     hardCode: `// HARDENED (100.0% score · 211 B ErgoTree · 115 cost)\nsigmaProp(\n  hasNft && uniqueSingleton &&\n  HEIGHT >= SELF.creationInfo._1 + 788400 &&\n  OUTPUTS(0).propositionBytes == SELF.propositionBytes &&\n  OUTPUTS(0).tokens == SELF.tokens &&\n  OUTPUTS(0).value >= SELF.value &&\n  OUTPUTS(0).creationInfo._1 >= HEIGHT - 5\n)`,
     vulnScore: '84.6% (11/13 blocked)', hardScore: '100.0% (13/13 blocked)',
     breaches: [
-      'M16_CreationHeightBackdate — Backdates creationInfo._1 by 800,000 blocks!',
-      'M19_ZeroCreationHeight — Sets creationInfo._1 = 0 (instant rent sweep!)'
+      'M16_CreationHeightBackdate — Leaves creationInfo._1 stale at SELF.creationHeight (EIP-39 compliant!)',
+      'M19_ZeroCreationHeight — Sets creationInfo._1 = 0 (script-level check; Ergo 5.0+ nodes also reject via EIP-39)'
     ],
-    safeNote: 'Ergo consensus lets tx builders choose any creationHeight <= HEIGHT. Every rent-refresh vault MUST enforce OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 (EIP-39)!'
+    safeNote: 'Ergo 5.0+ EIP-39 enforces monotonic output.creationHeight >= max(input.creationHeight) at node consensus, but still allows leaving creationHeight stale at SELF.creationHeight! Every rent-refresh vault MUST enforce OUTPUTS(0).creationInfo._1 >= HEIGHT - 5.'
   },
   {
     id: 'CTF-04', name: 'OraclePriceVault', vulnClass: 'Unauthenticated Data-Input Oracle Spoof',

@@ -25,21 +25,25 @@ object StaticAnalyzer {
   final case class RuleMeta(ruleId: String, severity: Severity, title: String, shortHelp: String)
 
   val AllRules: Seq[RuleMeta] = Seq(
-    RuleMeta("ERGO-SEC-001", Error,   "Unguarded getVar().get Hoisting Trap", "Sigma IR CSE/hoisting can evaluate getVar.get before branch guards, crashing fallback branches with None.get."),
-    RuleMeta("ERGO-SEC-002", Error,   "Unauthenticated CONTEXT.dataInputs Read", "Reading dataInputs without verifying a singleton NFT token allows any attacker to supply a spoofed oracle/config box."),
+    RuleMeta("ERGO-SEC-001", Error,   "Unguarded getVar().get Hoisting / Evaluation Trap", "Top-level or shared-val/allOf/anyOf/|| getVar.get evaluates eagerly (or hoists across branches), crashing 0-var fallback paths; single-use inside one untaken if/else arm is lazy in sigma-state 6.0.x."),
+    RuleMeta("ERGO-SEC-002", Error,   "Unauthenticated CONTEXT.dataInputs Read", "Reading dataInputs without verifying a singleton NFT token on the data-input box allows any attacker to supply a spoofed oracle/config box."),
     RuleMeta("ERGO-SEC-003", Warning, "Potential eUTXO Double-Satisfaction", "Checking OUTPUTS payout without binding OUTPUTS(k).R* == SELF.id can let two inputs share one single output."),
     RuleMeta("ERGO-SEC-004", Error,   "Missing Covenant Script Continuation Check", "Stateful box validates OUTPUTS(0) value/registers without verifying OUTPUTS(0).propositionBytes == SELF.propositionBytes."),
     RuleMeta("ERGO-SEC-005", Warning, "Unchecked OUTPUTS(k) Index Access", "Accessing OUTPUTS(1) or higher without an explicit OUTPUTS.size guard can fail unexpectedly on minimal transactions."),
     RuleMeta("ERGO-SEC-006", Warning, "Unbounded Hash Preimage Length", "Hashing getVar witness bytes with sha256/blake2b256 without checking .size can expose witness malleability."),
-    RuleMeta("ERGO-SEC-007", Warning, "Unchecked AvlTree Flags or Continuation", "Mutating an AvlTree without pinning enabledOperations or verifying successor equality risks flag downgrade (0x01 -> 0x07)."),
-    RuleMeta("ERGO-SEC-008", Warning, "Missing EIP-39 Storage-Rent Creation Height Guard", "Long-lived stateful covenant uses HEIGHT without constraining creationInfo._1, enabling storage-rent backdating grief."),
+    RuleMeta("ERGO-SEC-007", Warning, "Unchecked AvlTree Flags or Continuation", "Mutating an AvlTree without pinning enabledOperations or full successor AvlTree equality risks flag downgrade (0x01 -> 0x07), e.g. comparing .digest alone."),
+    RuleMeta("ERGO-SEC-008", Warning, "Missing Storage-Rent Creation-Height Freshness Guard", "Long-lived rent/refresh covenant does not constrain OUTPUTS(0).creationInfo._1 >= HEIGHT - margin; EIP-39 only enforces monotonic output.creationHeight >= max(input.creationHeight), which still permits stale un-refreshed creationHeight."),
     RuleMeta("ERGO-SEC-009", Error,   "Unchecked GroupElement Point-at-Infinity", "Using proveDHTuple or GroupElement context vars without guarding against the identity point can weaken discrete-log checks."),
     RuleMeta("ERGO-SEC-010", Note,    "Unconditional Trivial sigmaProp(true)", "Found literal sigmaProp(true), which allows anyone to spend the box unconditionally if reachable.")
   )
 
-  private def stripLineComment(line: String): String = {
-    val idx = line.indexOf("//")
-    if (idx >= 0) line.substring(0, idx) else line
+  private def stripComments(source: String): IndexedSeq[String] = {
+    val norm    = source.replace("\r\n", "\n")
+    val noBlock = """(?s)/\*.*?\*/""".r.replaceAllIn(norm, m => m.matched.map(c => if (c == '\n') '\n' else ' '))
+    noBlock.split("\n", -1).map { line =>
+      val idx = line.indexOf("//")
+      if (idx >= 0) line.substring(0, idx) else line
+    }.toIndexedSeq
   }
 
   private def firstMatchingLine(lines: Seq[String], pattern: scala.util.matching.Regex): Int = {
@@ -47,34 +51,54 @@ object StaticAnalyzer {
   }
 
   def analyze(source: String): Seq[StaticFinding] = {
-    val rawLines   = source.replace("\r\n", "\n").split("\n").toIndexedSeq
-    val cleanLines = rawLines.map(stripLineComment)
+    val cleanLines = stripComments(source)
     val clean      = cleanLines.mkString("\n")
     val out        = scala.collection.mutable.ArrayBuffer.empty[StaticFinding]
 
-    // ERGO-SEC-001: getVar[...](...).get without getOrElse
+    // ERGO-SEC-001: getVar[...](...).get (distinguish top-level/shared hoisting ERROR vs branch-local single-use WARNING)
     val getVarGetRe = """getVar\s*\[[^\]]+\]\s*\([^)]+\)\s*\.get\b""".r
+    val inlineIfRe  = """\bif\s*\([^)]*\).*getVar\s*\[[^\]]+\]\s*\([^)]+\)\s*\.get\b""".r
+    var braceDepth  = 0
     cleanLines.zipWithIndex.foreach { case (line, idx) =>
+      val depthAtStart = braceDepth
       if (getVarGetRe.findFirstIn(line).isDefined) {
+        val branchLocal = depthAtStart >= 2 || inlineIfRe.findFirstIn(line).isDefined
+        val sev = if (branchLocal) Warning else Error
+        val msg = if (branchLocal)
+          "Branch-local `getVar(...).get` is lazy only when single-use inside an untaken `if/else` arm (sigma-state 6.0.x); outer shared `val` bindings, `allOf`/`anyOf`, or `||` hoist and crash 0-var paths."
+        else
+          "Top-level `getVar(...).get` evaluates eagerly (or hoists across branches/allOf/anyOf/|| in Sigma IR), crashing 0-var fallback paths with None.get."
         out += StaticFinding(
-          "ERGO-SEC-001", Error, idx + 1,
-          "Unguarded getVar().get Hoisting Trap",
-          "Direct `.get` on `getVar` can be hoisted above branch `if` checks by Sigma IR, causing 0-var fallback branches to crash.",
-          "Replace `getVar[T](id).get` with `getVar[T](id).getOrElse(safeDefault)`."
+          "ERGO-SEC-001", sev, idx + 1,
+          "Unguarded getVar().get Hoisting / Evaluation Trap",
+          msg,
+          "Keep `.get` single-use inside a guarded `if` arm, or fail closed with `.isDefined` / `.map(...).getOrElse(false)` (avoid weakening fail-closed checks with a permissive `.getOrElse(default)`)."
         )
       }
+      braceDepth += line.count(_ == '{') - line.count(_ == '}')
     }
 
-    // ERGO-SEC-002: dataInputs used without .tokens check
-    val dataInRe = """dataInputs\s*\(""".r
+    // ERGO-SEC-002: dataInputs used without checking .tokens on a data-input receiver (never silenced by SELF.tokens!)
+    val dataInRe = """dataInputs\s*(?:\(|\.(?:exists|forall|filter|map|fold)\b)""".r
     if (dataInRe.findFirstIn(clean).isDefined) {
-      val checksToken = clean.contains(".tokens")
-      if (!checksToken) {
+      val directDiTokens = """dataInputs\s*\([^)]*\)\s*\.tokens\b""".r.findFirstIn(clean).isDefined
+      val diCollAliases  = """\bval\s+(\w+)\s*=\s*(?:CONTEXT\.)?dataInputs\b(?!\s*\()""".r.findAllMatchIn(clean).map(_.group(1)).toSet
+      val diElemAliases  = scala.collection.mutable.HashSet.empty[String]
+      """\bval\s+(\w+)\s*=\s*(?:CONTEXT\.)?dataInputs\s*\(""".r.findAllMatchIn(clean).foreach(m => diElemAliases += m.group(1))
+      """dataInputs\s*\.\s*(?:exists|forall|filter|map|fold)\s*\(\s*\{\s*\(\s*(\w+)""".r.findAllMatchIn(clean).foreach(m => diElemAliases += m.group(1))
+      diCollAliases.foreach { col =>
+        s"""\\bval\\s+(\\w+)\\s*=\\s*$col\\s*\\(""".r.findAllMatchIn(clean).foreach(m => diElemAliases += m.group(1))
+        s"""\\b$col\\s*\\.\\s*(?:exists|forall|filter|map|fold)\\s*\\(\\s*\\{\\s*\\(\\s*(\\w+)""".r.findAllMatchIn(clean).foreach(m => diElemAliases += m.group(1))
+      }
+      val aliasCollTokens = diCollAliases.exists(c => s"""\\b$c\\s*\\([^)]*\\)\\s*\\.tokens\\b""".r.findFirstIn(clean).isDefined)
+      val aliasElemTokens = diElemAliases.exists(e => s"""\\b$e\\s*\\.tokens\\b""".r.findFirstIn(clean).isDefined)
+      val checksDiToken   = directDiTokens || aliasCollTokens || aliasElemTokens
+      if (!checksDiToken) {
         out += StaticFinding(
           "ERGO-SEC-002", Error, firstMatchingLine(cleanLines, dataInRe),
           "Unauthenticated CONTEXT.dataInputs Read",
-          "Contract reads from `CONTEXT.dataInputs` without checking `.tokens` to authenticate the oracle/config singleton NFT.",
-          "Verify `oracle.tokens.size >= 1 && oracle.tokens(0)._1 == expectedOracleNftId && oracle.tokens(0)._2 == 1L`."
+          "Contract reads from `CONTEXT.dataInputs` without checking `.tokens` on the data-input box to authenticate the oracle/config singleton NFT.",
+          "Verify `oracle.tokens.size >= 1 && oracle.tokens(0)._1 == expectedOracleNftId && oracle.tokens(0)._2 == 1L` on the data-input box itself."
         )
       }
     }
@@ -130,25 +154,40 @@ object StaticAnalyzer {
       )
     }
 
-    // ERGO-SEC-007: AvlTree mutation without checking nextTree or enabledOperations
+    // ERGO-SEC-007: AvlTree mutation without full AvlTree equality or enabledOperations (catches .digest == flag downgrade!)
     val avlMutRe = """\.(insert|update|remove)\s*\(""".r
-    if (avlMutRe.findFirstIn(clean).isDefined && !clean.contains("enabledOperations") && !clean.contains("nextTree") && !clean.contains("== ")) {
-      out += StaticFinding(
-        "ERGO-SEC-007", Warning, firstMatchingLine(cleanLines, avlMutRe),
-        "Unchecked AvlTree Flags or Continuation",
-        "Contract mutates an `AvlTree` without clearly enforcing exact successor `AvlTree` equality (preserving flags and digest).",
-        "Compare `succ.R*[AvlTree].get == nextTreeO.get` (full `AvlTree` equality preserves `enabledOperations`, `keyLength`, and `digest`)."
-      )
+    if (avlMutRe.findFirstIn(clean).isDefined) {
+      val checksEnabledOps = clean.contains("enabledOperations")
+      val digestOnlyEq     = """\.digest\s*==|==\s*[^\n&|;]*\.digest\b""".r.findFirstIn(clean).isDefined
+      val mutVars          = """\bval\s+(\w+)\s*=[^\n]*\.(?:insert|update|remove)\s*\(""".r.findAllMatchIn(clean).map(_.group(1)).toSet
+      val regAvlEq =
+        """R[4-9]\s*\[\s*AvlTree\s*\]\s*\.get\s*==""".r.findFirstIn(clean).isDefined ||
+        """==\s*[^\n&|;]*R[4-9]\s*\[\s*AvlTree\s*\]\s*\.get(?!\s*\.)""".r.findFirstIn(clean).isDefined
+      val mutVarFullEq = mutVars.exists { v =>
+        s"""(?:==\\s*$v(?:\\.get)?(?!\\s*\\.)|\\b$v(?:\\.get)?\\s*==)""".r.findFirstIn(clean).isDefined
+      }
+      val hasFullAvlEq = regAvlEq || mutVarFullEq
+      if (!checksEnabledOps && (digestOnlyEq || !hasFullAvlEq)) {
+        out += StaticFinding(
+          "ERGO-SEC-007", Warning, firstMatchingLine(cleanLines, avlMutRe),
+          "Unchecked AvlTree Flags or Continuation",
+          if (digestOnlyEq)
+            "Contract mutates an `AvlTree` and compares `.digest` alone without checking `enabledOperations` or full `AvlTree` equality (vulnerable to `0x01 -> 0x07` flag downgrade)."
+          else
+            "Contract mutates an `AvlTree` without enforcing full successor `AvlTree` equality (preserving flags, keyLength, and digest).",
+          "Compare `succ.R*[AvlTree].get == nextTreeO.get` (full `AvlTree` equality preserves `enabledOperations`, `keyLength`, and `digest`)."
+        )
+      }
     }
 
-    // ERGO-SEC-008: Long-lived stateful box mentioning storage rent / refresh without creationInfo
-    val rentHintRe = """(?i)(refresh|rent|immortal)""".r
-    if (rentHintRe.findFirstIn(source).isDefined && !clean.contains("creationInfo")) {
+    // ERGO-SEC-008: Rent/refresh covenant code (comments stripped, word/camelCase boundaries!) without creationInfo
+    val rentHintRe = """(?:\b(?i:rent|refresh|immortal)\b|[a-z](?:Rent|Refresh|Immortal)(?=[A-Z0-9_]|\b)|\b(?:rent|refresh|immortal)[A-Z])""".r
+    if (rentHintRe.findFirstIn(clean).isDefined && !clean.contains("creationInfo")) {
       out += StaticFinding(
-        "ERGO-SEC-008", Warning, firstMatchingLine(rawLines, rentHintRe),
-        "Missing EIP-39 Storage-Rent Creation Height Guard",
-        "Contract mentions rent/refresh without constraining `OUTPUTS(0).creationInfo._1 >= HEIGHT - margin`.",
-        "Enforce `succ.creationInfo._1 >= HEIGHT - 50` so a malicious keeper cannot backdate `creationHeight` to trigger premature storage-rent seizure."
+        "ERGO-SEC-008", Warning, firstMatchingLine(cleanLines, rentHintRe),
+        "Missing Storage-Rent Creation-Height Freshness Guard",
+        "Contract implements rent/refresh logic without constraining `OUTPUTS(0).creationInfo._1 >= HEIGHT - margin` (EIP-39 only enforces monotonic `output.creationHeight >= max(input.creationHeight)` and does not prevent stale un-refreshed height).",
+        "Enforce `succ.creationInfo._1 >= HEIGHT - 50` so a keeper cannot leave `creationHeight` stale at `SELF.creationInfo._1` and leave the box open to storage-rent collection."
       )
     }
 

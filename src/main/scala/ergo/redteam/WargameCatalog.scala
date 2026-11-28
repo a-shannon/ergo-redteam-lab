@@ -127,12 +127,13 @@ object WargameCatalog {
       |}""".stripMargin
 
   // =================================================================================================
-  // CHALLENGE 3: RentRefreshVault — Storage-Rent CreationHeight Backdating Grief vs Freshness Bound
+  // CHALLENGE 3: RentRefreshVault — Stale CreationHeight (Passes EIP-39!) vs Freshness Bound
   // =================================================================================================
   val RentRefreshVuln: String =
     """{
       |  // BUG: Allows permissionless rent refresh without checking OUTPUTS(0).creationInfo._1 >= HEIGHT - 5!
-      |  // An attacker sets creationHeight = 0 so miners immediately seize the vault via storage rent!
+      |  // Even under Ergo 5.0+ EIP-39 monotonic height, an attacker sets OUTPUTS(0).creationHeight = SELF.creationHeight
+      |  // (leaving the 3-year-old clock un-refreshed so miners can still collect storage rent!).
       |  val hasNft = SELF.tokens.size == 1 && SELF.tokens(0)._1 == nftId && SELF.tokens(0)._2 == 1L
       |  val uniqueSingleton = INPUTS.filter({ (b: Box) => b.tokens.size > 0 && b.tokens(0)._1 == nftId }).size == 1
       |  sigmaProp(
@@ -148,7 +149,7 @@ object WargameCatalog {
 
   val RentRefreshHard: String =
     """{
-      |  // FIX: Enforces OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 (anti-backdating storage-rent invariant!)
+      |  // FIX: Enforces OUTPUTS(0).creationInfo._1 >= HEIGHT - 5 (anti-stale storage-rent freshness invariant!)
       |  val hasNft = SELF.tokens.size == 1 && SELF.tokens(0)._1 == nftId && SELF.tokens(0)._2 == 1L
       |  val uniqueSingleton = INPUTS.filter({ (b: Box) => b.tokens.size > 0 && b.tokens(0)._1 == nftId }).size == 1
       |  sigmaProp(

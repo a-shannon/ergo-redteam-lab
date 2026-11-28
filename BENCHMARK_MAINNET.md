@@ -12,33 +12,33 @@
 | :-: | :--- | ---: | ---: | :---: | ---: | :---: | :--- | :---: |
 | 1 | `OraclePool_ERG_USD_v2` (`63c38a68…`) | 0.05 | 358 B | `v0` | 9 | `true` | `Blake2b256, PropositionBytes, Tokens` | **0** |
 | 2 | `Spectrum_ERG_SigUSD_Pool` (`e0a58e06…`) | 151,746.95 | 412 B | `v1` | 15 | `true` | `PropositionBytes, Tokens` | **0** |
-| 3 | `Mainnet_Live_P2S_3` (`a91880b4…`) | 809,301.00 | 228 B | `v0` | 16 | `true` | `ProveDlog, CreationInfo(EIP-39), PropositionBytes` | **0** |
-| 4 | `Mainnet_Live_P2S_4` (`658fa85b…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo(EIP-39)` | **0** |
+| 3 | `Mainnet_Live_P2S_3` (`a91880b4…`) | 809,301.00 | 228 B | `v0` | 16 | `true` | `ProveDlog, CreationInfo, PropositionBytes` | **0** |
+| 4 | `Mainnet_Live_P2S_4` (`658fa85b…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo` | **0** |
 | 5 | `Mainnet_Live_P2S_5` (`ca538267…`) | 0.01 | 428 B | `v1` | 15 | `true` | `PropositionBytes, Tokens` | **0** |
 | 6 | `Mainnet_Live_P2S_6` (`21206dfa…`) | 1,026.90 | 2,113 B | `v3` (Sigma v6) | 101 | `true` | `Blake2b256, GetVar, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 | 7 | `Mainnet_Live_P2S_7` (`163ae6b7…`) | 0.01 | 209 B | `v0` | 10 | `true` | `ProveDlog, GetVar, PropositionBytes, Tokens` | **0** |
 | 8 | `Mainnet_Live_P2S_8` (`9a25866c…`) | 0.01 | 104 B | `v0` | 4 | `true` | `Tokens` | **0** |
-| 9 | `Mainnet_Live_P2S_9` (`12ebc636…`) | 0.01 | 553 B | `v0` | 22 | `true` | `ProveDlog, GetVar, CreationInfo(EIP-39), PropositionBytes, Tokens` | **0** |
+| 9 | `Mainnet_Live_P2S_9` (`12ebc636…`) | 0.01 | 553 B | `v0` | 22 | `true` | `ProveDlog, GetVar, CreationInfo, PropositionBytes, Tokens` | **0** |
 | 10 | `Mainnet_Live_P2S_10` (`debf5b1d…`) | 0.01 | 209 B | `v0` | 10 | `true` | `ProveDlog, GetVar, PropositionBytes, Tokens` | **0** |
 | 11 | `SigUSD_Bank_or_Holder_1` (`6bf1c42f…`) | 0.03 | 1,279 B | `v0` | 67 | `true` | `Blake2b256, DataInputs, PropositionBytes, Tokens` | **0** |
 | 12 | `SigRSV_Contract_2` (`c9e14ffe…`) | 0.01 | 1,287 B | `v0` | 67 | `true` | `Blake2b256, DataInputs, PropositionBytes, Tokens` | **0** |
 | 13 | `DexyGold_Contract_3` (`a50211ef…`) | 0.01 | 3,382 B | `v0` | 144 | `true` | `ProveDlog, DataInputs, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 | 14 | `RSN_Rosen_Contract_4` (`5e57c3fd…`) | 0.00 | 1,287 B | `v0` | 67 | `true` | `Blake2b256, DataInputs, PropositionBytes, Tokens` | **0** |
 | 15 | `OraclePool_XAU_or_NFT_5` (`e741c732…`) | 0.01 | 104 B | `v0` | 4 | `true` | `Tokens` | **0** |
-| 16 | `Mainnet_Live_P2S_7` (`d5700ea0…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo(EIP-39)` | **0** |
+| 16 | `Mainnet_Live_P2S_7` (`d5700ea0…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo` | **0** |
 | 17 | `Mainnet_Live_P2S_8` (`45ebbfdb…`) | 2.91 | 137 B | `v3` (Sigma v6) | 6 | `true` | `Blake2b256, GetVar` | **0** |
 | 18 | `Mainnet_Live_P2S_9` (`b3b9fc86…`) | 0.00 | 59 B | `v3` (Sigma v6) | 3 | `true` | `Tokens` | **0** |
 | 19 | `Mainnet_Live_P2S_10` (`51d7c4e7…`) | 3.32 | 1,273 B | `v3` (Sigma v6) | 53 | `true` | `Blake2b256, GetVar, AvlTree, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 | 20 | `Mainnet_Live_P2S_11` (`5f4c918f…`) | 1,954.60 | 2,113 B | `v3` (Sigma v6) | 101 | `true` | `Blake2b256, GetVar, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 | 21 | `Mainnet_Live_P2S_12` (`50f36eaf…`) | 6.30 | 2,172 B | `v3` (Sigma v6) | 102 | `true` | `Blake2b256, GetVar, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 | 22 | `Mainnet_Live_P2S_15` (`ecbf322c…`) | 0.01 | 185 B | `v3` (Sigma v6) | 6 | `true` | `Blake2b256, DataInputs, GetVar, Tokens` | **0** |
-| 23 | `Mainnet_Live_P2S_16` (`3b14cb35…`) | 2.97 | 933 B | `v3` (Sigma v6) | 48 | `true` | `ProveDlog, Blake2b256, DataInputs, GetVar, AvlTree, CreationInfo(EIP-39), PropositionBytes, SelfIdBinding, Tokens` | **0** |
-| 24 | `Mainnet_Live_P2S_17` (`ca70c06b…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo(EIP-39)` | **0** |
+| 23 | `Mainnet_Live_P2S_16` (`3b14cb35…`) | 2.97 | 933 B | `v3` (Sigma v6) | 48 | `true` | `ProveDlog, Blake2b256, DataInputs, GetVar, AvlTree, CreationInfo, PropositionBytes, SelfIdBinding, Tokens` | **0** |
+| 24 | `Mainnet_Live_P2S_17` (`ca70c06b…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo` | **0** |
 | 25 | `Mainnet_Live_P2S_19` (`1a01ca16…`) | 0.00 | 371 B | `v3` (Sigma v6) | 19 | `true` | `Blake2b256, Headers, PropositionBytes, SelfIdBinding, Tokens` | **0** |
-| 26 | `Mainnet_Live_P2S_20` (`fad46ebc…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo(EIP-39)` | **0** |
+| 26 | `Mainnet_Live_P2S_20` (`fad46ebc…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo` | **0** |
 | 27 | `Mainnet_Live_P2S_21` (`10bb4361…`) | 6.00 | 62 B | `v1` | 3 | `true` | `none` | **0** |
 | 28 | `Mainnet_Live_P2S_22` (`68717f48…`) | 0.00 | 139 B | `v0` | 5 | `true` | `ProveDlog, DataInputs, PropositionBytes, SelfIdBinding, Tokens` | **0** |
-| 29 | `Mainnet_Live_P2S_23` (`e10121ae…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo(EIP-39)` | **0** |
+| 29 | `Mainnet_Live_P2S_23` (`e10121ae…`) | 9.00 | 54 B | `v0` | 2 | `true` | `ProveDlog, CreationInfo` | **0** |
 | 30 | `Mainnet_Live_P2S_24` (`bcff08aa…`) | 0.03 | 413 B | `v0` | 20 | `true` | `ProveDlog, Blake2b256, DataInputs, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 
 ### Mainnet Calibration Telemetry
@@ -52,7 +52,7 @@
 
 | Deployed Testnet Covenant | ErgoTree Size | Header Ver | Observed Bytecode Capabilities | AST `ERROR`s |
 | :--- | ---: | :---: | :--- | :---: |
-| `Single-Device Hash Vault L1-128` (Block `#670,037`) | 1,380 B | `v3` | `Blake2b256, GetVar, CreationInfo(EIP-39), PropositionBytes, Tokens` (**ZERO `ProveDlog`!**) | **0** |
+| `Single-Device Hash Vault L1-128` (Block `#670,037`) | 1,380 B | `v3` | `Blake2b256, GetVar, CreationInfo, PropositionBytes, Tokens` (**ZERO `ProveDlog`!**) | **0** |
 | `ScriptlessAdaptorSwap` PTLC (Block `#669,944`) | 83 B | `v3` | `ProveDlog` (**ZERO hash primitives!**) | **0** |
 | `CrossChainHashSwap` HTLC (Block `#669,944`) | 255 B | `v3` | `ProveDlog, Blake2b256, Sha256, GetVar, PropositionBytes, SelfIdBinding, Tokens` | **0** |
 | `DailyLimitVault` (Block `#669,944`) | 284 B | `v3` | `ProveDlog, GetVar, PropositionBytes, Tokens` | **0** |

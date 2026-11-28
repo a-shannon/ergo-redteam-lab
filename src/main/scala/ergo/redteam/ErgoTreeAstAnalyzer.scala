@@ -29,9 +29,9 @@ object ErgoTreeAstAnalyzer {
   val AstRules: Seq[StaticAnalyzer.RuleMeta] = Seq(
     StaticAnalyzer.RuleMeta("ERGO-AST-001", StaticAnalyzer.Error,   "Compiled Bytecode Contains Trivial TrueProp", "Deserialized ErgoTree AST contains a literal TrueLeaf / TrivialProp(true), risking an anyone-can-spend bypass."),
     StaticAnalyzer.RuleMeta("ERGO-AST-002", StaticAnalyzer.Warning, "Legacy ErgoTree Header or Byte-Budget Risk", "Contract uses pre-v6 ErgoTree version (< 3) or approaches Ergo's 4,096 B script size consensus limit."),
-    StaticAnalyzer.RuleMeta("ERGO-AST-003", StaticAnalyzer.Error,   "Compiled AST Reads DataInputs Without Token Auth", "Bytecode accesses Context.dataInputs without any ExtractBoxTokens / token-check node in the compiled tree."),
-    StaticAnalyzer.RuleMeta("ERGO-AST-004", StaticAnalyzer.Warning, "Compiled AST Uses Unsafe OptionGet(GetVar)", "Bytecode contains raw OptionGet over GetVar (Sigma IR hoisting crash risk on 0-var branches)."),
-    StaticAnalyzer.RuleMeta("ERGO-AST-005", StaticAnalyzer.Warning, "Compiled AST Mutates AvlTree Without Full Equality", "Bytecode calls AvlTree insert/update/remove without an EQ comparison pinning successor AvlTree flags + digest."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-003", StaticAnalyzer.Error,   "Compiled AST Reads DataInputs Without Token Auth", "Bytecode accesses Context.dataInputs without any ExtractBoxTokens / .tokens check on a dataInputs-derived box."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-004", StaticAnalyzer.Warning, "Compiled AST Uses OptionGet(GetVar)", "Bytecode contains raw OptionGet over GetVar; single-use inside one untaken if/else arm is lazy in sigma-state 6.0.x, while top-level / shared outer val / allOf / anyOf / SigmaOr hoists and crashes 0-var branches."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-005", StaticAnalyzer.Warning, "Compiled AST Mutates AvlTree Without Full Equality", "Bytecode calls AvlTree insert/update/remove without an SAvlTree-typed EQ comparison or enabledOperations check pinning successor flags + digest."),
     StaticAnalyzer.RuleMeta("ERGO-AST-006", StaticAnalyzer.Warning, "AvlTree Mutation Without PropositionBytes Lock", "Bytecode mutates an AvlTree without referencing propositionBytes to lock stateful script continuation."),
     StaticAnalyzer.RuleMeta("ERGO-AST-007", StaticAnalyzer.Warning, "Output Token Inspection Without SELF Token Binding", "Bytecode inspects tokens on OUTPUTS without referencing SELF.tokens (or DataInputs), risking token-strip/injection."),
     StaticAnalyzer.RuleMeta("ERGO-AST-008", StaticAnalyzer.Warning, "ProveDHTuple Without Identity-Point Guard", "Compiled AST contains ProveDHTuple without an Exponentiate/NEQ/identity-point guard against point-at-infinity.")
@@ -77,7 +77,7 @@ object ErgoTreeAstAnalyzer {
     if (names.exists(_.contains("GetVar")) || mcNames.contains("getVar")) prims += "GetVar"
     if (names.exists(_.contains("AvlTree")) || nodes.exists { case mc: MethodCall => mc.method.objType.typeName.contains("AvlTree"); case _ => false })
       prims += "AvlTree"
-    if (names.exists(_.contains("ExtractCreationInfo")) || mcNames.contains("creationInfo")) prims += "CreationInfo(EIP-39)"
+    if (names.exists(_.contains("ExtractCreationInfo")) || mcNames.contains("creationInfo")) prims += "CreationInfo"
     if (names.exists(_.contains("ExtractScriptBytes")) || mcNames.contains("propositionBytes")) prims += "PropositionBytes"
     if (names.exists(_.contains("ExtractId")) || mcNames.contains("id")) prims += "SelfIdBinding"
     if (names.exists(_.contains("ExtractBoxTokens")) || mcNames.contains("tokens")) prims += "Tokens"
@@ -141,19 +141,63 @@ object ErgoTreeAstAnalyzer {
       )
     }
 
-    // ERGO-AST-003: DataInputs read without ANY tokens inspection anywhere in AST
+    // ERGO-AST-003: DataInputs read without checking .tokens on a DataInputs-derived box (never silenced by SELF.tokens!)
     val readsDataInputs = prims.contains("DataInputs")
     val checksTokens    = prims.contains("Tokens")
-    if (readsDataInputs && !checksTokens) {
+    val valDefs: Map[Int, Any] = nodes.collect { case vd: ValDef => vd.id -> vd.rhs }.toMap
+    val dataInputLambdaIds = scala.collection.mutable.HashSet.empty[Int]
+    def isDataInputDerived(node: Any, seen: Set[Int] = Set.empty): Boolean = node match {
+      case null => false
+      case vu: ValUse[_] =>
+        if (dataInputLambdaIds.contains(vu.valId)) true
+        else if (seen.contains(vu.valId)) false
+        else valDefs.get(vu.valId).exists(rhs => isDataInputDerived(rhs, seen + vu.valId))
+      case mc: MethodCall =>
+        mc.method.name == "dataInputs" || isDataInputDerived(mc.obj, seen)
+      case p: Product =>
+        val nm = p.getClass.getSimpleName
+        if (nm == "DataInputs") true
+        else if ((nm == "ByIndex" || nm == "OptionGet" || nm == "OptionGetOrElse" || nm == "Filter" || nm == "Slice" || nm == "Take" || nm == "Drop") && p.productArity >= 1)
+          isDataInputDerived(p.productElement(0), seen)
+        else if (nm == "If" && p.productArity >= 3)
+          isDataInputDerived(p.productElement(1), seen) || isDataInputDerived(p.productElement(2), seen)
+        else false
+      case _ => false
+    }
+    if (readsDataInputs) {
+      var changed = true
+      while (changed) {
+        changed = false
+        nodes.foreach {
+          case p: Product if p.productArity >= 2 && isDataInputDerived(p.productElement(0)) =>
+            p.productIterator.drop(1).foreach {
+              case fv: FuncValue =>
+                fv.args.foreach { case (argId, tpe) =>
+                  if (tpe == SBox && dataInputLambdaIds.add(argId)) changed = true
+                }
+              case _ => ()
+            }
+          case _ => ()
+        }
+      }
+    }
+    val dataInputTokenChecked = readsDataInputs && nodes.exists {
+      case p: Product if p.getClass.getSimpleName.contains("ExtractBoxTokens") && p.productArity >= 1 =>
+        isDataInputDerived(p.productElement(0))
+      case mc: MethodCall if mc.method.name == "tokens" =>
+        isDataInputDerived(mc.obj)
+      case _ => false
+    }
+    if (readsDataInputs && !dataInputTokenChecked) {
       out += StaticAnalyzer.StaticFinding(
         "ERGO-AST-003", StaticAnalyzer.Error, 1,
         "Compiled AST Reads DataInputs Without Token Auth",
-        "Compiled ErgoTree references `CONTEXT.dataInputs` but contains zero `ExtractBoxTokens` / `.tokens` nodes to authenticate an oracle/config NFT.",
-        "Pin `CONTEXT.dataInputs(0).tokens(0)._1 == expectedOracleNftId` before trusting any data-input register."
+        "Compiled ErgoTree references `CONTEXT.dataInputs` without any `ExtractBoxTokens` / `.tokens` check on a data-input-derived box.",
+        "Pin `CONTEXT.dataInputs(0).tokens(0)._1 == expectedOracleNftId` on the data-input box itself before trusting any register."
       )
     }
 
-    // ERGO-AST-004: OptionGet directly wrapping GetVar in compiled AST (real Sigma IR hoisting risk)
+    // ERGO-AST-004: OptionGet directly wrapping GetVar in compiled AST
     val hasRawOptionGetVar = nodes.exists {
       case OptionGet(gv) if gv.getClass.getSimpleName.contains("GetVar") => true
       case _ => false
@@ -161,24 +205,32 @@ object ErgoTreeAstAnalyzer {
     if (hasRawOptionGetVar) {
       out += StaticAnalyzer.StaticFinding(
         "ERGO-AST-004", StaticAnalyzer.Warning, 1,
-        "Compiled AST Uses Unsafe OptionGet(GetVar)",
-        "Compiled ErgoTree contains `OptionGet(GetVar(...))` without `.getOrElse(...)` — Sigma IR CSE hoisting can crash 0-var fallback branches.",
-        "Replace `getVar[T](id).get` with `getVar[T](id).getOrElse(safeDefault)`."
+        "Compiled AST Uses OptionGet(GetVar)",
+        "Compiled ErgoTree contains `OptionGet(GetVar(...))`; single-use inside one untaken `if/else` arm is lazy in sigma-state 6.0.x, whereas top-level / shared outer `val` / `allOf` / `anyOf` / `SigmaOr` hoists and crashes 0-var branches.",
+        "Keep `.get` single-use inside its guarded `if` arm, or fail closed with `.isDefined` / `.map(...).getOrElse(false)` (avoid permissive `.getOrElse(default)` fallbacks)."
       )
     }
 
-    // ERGO-AST-005: AvlTree mutation method without any EQ node checking successor tree
+    // ERGO-AST-005: AvlTree mutation without an SAvlTree-typed EQ comparison or enabledOperations check!
     val mutatesAvl = nodes.exists {
       case mc: MethodCall if Set("insert", "update", "remove").contains(mc.method.name) => true
       case _ => false
     }
-    val hasEq = names.exists(n => n == "EQ" || n.contains("EQ"))
-    if (mutatesAvl && !hasEq) {
+    val hasAvlTreeEq = nodes.exists {
+      case EQ(l, r) => l.tpe == SAvlTree || r.tpe == SAvlTree
+      case _        => false
+    }
+    val hasEnabledOps = nodes.exists {
+      case mc: MethodCall if mc.method.name == "enabledOperations" => true
+      case p: Product if p.getClass.getSimpleName.contains("EnabledOperations") => true
+      case _ => false
+    }
+    if (mutatesAvl && !hasAvlTreeEq && !hasEnabledOps) {
       out += StaticAnalyzer.StaticFinding(
         "ERGO-AST-005", StaticAnalyzer.Warning, 1,
         "Compiled AST Mutates AvlTree Without Full Equality",
-        "Compiled ErgoTree executes an `AvlTree` mutation without an `EQ` check pinning the resulting successor `AvlTree`.",
-        "Verify `succ.R*[AvlTree].get == nextTreeO.get` to preserve flags, keyLength, and digest."
+        "Compiled ErgoTree executes an `AvlTree` mutation without an `SAvlTree`-typed `EQ` check or `enabledOperations` guard (e.g., comparing `.digest` alone allows `0x01 -> 0x07` flag downgrade).",
+        "Verify `succ.R*[AvlTree].get == nextTreeO.get` to lock flags, keyLength, valueLengthOpt, and digest together."
       )
     }
 

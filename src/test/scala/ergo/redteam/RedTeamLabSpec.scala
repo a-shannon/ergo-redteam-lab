@@ -140,11 +140,79 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
 
       // v0.5.0 init-fuzz harness generator check
       val hardSrc = new String(Files.readAllBytes(Paths.get("examples/hardened_escrow.es")), StandardCharsets.UTF_8)
-      val (genSpec, genCode) = FuzzHarnessGenerator.generateScalaTest("examples/hardened_escrow.es", hardSrc, Seq("DataInputs", "Tokens", "GetVar"))
+      val (genSpec, genCode) = FuzzHarnessGenerator.generateScalaTest("examples/hardened_escrow.es", hardSrc, Seq("DataInputs", "Tokens", "GetVar", "CreationInfo"))
       genSpec.className shouldBe "HardenedEscrowRedTeamFuzzSpec"
       genSpec.usesDataInputs shouldBe true
       genSpec.usesTokens shouldBe true
+      genSpec.usesCreationInfo shouldBe true
+      genCode should include("RedTeamFuzzer.TxScenario(")
+      genCode should include("outputs = IndexedSeq(honestOut)")
+      genCode should not include("AuditScenario")
+      genCode should not include("honestOutputs")
       genCode should include("RedTeamFuzzer.audit(scenario)")
       genCode should include("report.hardeningScorePct shouldBe 100.0")
+    }
+
+  "StaticAnalyzer & ErgoTreeAstAnalyzer Precision Regressions" should
+    "avoid whole-file/comment false negatives & false positives across ERGO-SEC-001/002/007/008 and ERGO-AST-003/005" in {
+      // 1) ERGO-SEC-002 & ERGO-AST-003: MUST still fire on unauthenticated dataInputs even when SELF.tokens is checked!
+      val diWithSelfTokSrc =
+        """{
+          |  val selfOk = SELF.tokens.size == 1 && SELF.tokens(0)._2 == 1L
+          |  val price  = CONTEXT.dataInputs(0).R4[Long].getOrElse(0L)
+          |  sigmaProp(selfOk && price >= 100L)
+          |}""".stripMargin
+      StaticAnalyzer.analyze(diWithSelfTokSrc).map(_.ruleId) should contain("ERGO-SEC-002")
+      val (diTree, diBytes) = WargameCatalog.compileV6(diWithSelfTokSrc)
+      ErgoTreeAstAnalyzer.analyzeTree(diTree, Some(diBytes)).findings.map(_.ruleId) should contain("ERGO-AST-003")
+
+      // 2) ERGO-SEC-007 & ERGO-AST-005: MUST fire on CTF-05 NullifierVaultVuln (.digest == only) and pass NullifierVaultHard!
+      StaticAnalyzer.analyze(WargameCatalog.NullifierVaultVuln).map(_.ruleId) should contain("ERGO-SEC-007")
+      StaticAnalyzer.analyze(WargameCatalog.NullifierVaultHard).map(_.ruleId) should not contain("ERGO-SEC-007")
+      val nftEnv = Map("nftId" -> sigma.data.CAnyValue(sigma.Extensions.ArrayOps(WargameCatalog.SingletonNft).toColl))
+      val (nfVTree, nfVBytes) = WargameCatalog.compileV6(WargameCatalog.NullifierVaultVuln, nftEnv)
+      val (nfHTree, nfHBytes) = WargameCatalog.compileV6(WargameCatalog.NullifierVaultHard, nftEnv)
+      ErgoTreeAstAnalyzer.analyzeTree(nfVTree, Some(nfVBytes)).findings.map(_.ruleId) should contain("ERGO-AST-005")
+      ErgoTreeAstAnalyzer.analyzeTree(nfHTree, Some(nfHBytes)).findings.map(_.ruleId) should not contain("ERGO-AST-005")
+
+      // 3) ERGO-SEC-008: MUST NOT fire on comments (// or /* */) or substrings like current/parent/different!
+      val commentAndWordSrc =
+        """{
+          |  // rent refresh immortal mentioned only in line comment
+          |  /* storage rent refresh immortal in block comment */
+          |  val current   = SELF.R4[Long].getOrElse(0L)
+          |  val parent    = SELF.R5[Long].getOrElse(0L)
+          |  val different = current != parent
+          |  sigmaProp(different)
+          |}""".stripMargin
+      StaticAnalyzer.analyze(commentAndWordSrc).map(_.ruleId) should not contain("ERGO-SEC-008")
+      val realRentSrc =
+        """{
+          |  val isRefresh = HEIGHT >= 1000 && OUTPUTS(0).value >= SELF.value
+          |  sigmaProp(isRefresh)
+          |}""".stripMargin
+      StaticAnalyzer.analyze(realRentSrc).map(_.ruleId) should contain("ERGO-SEC-008")
+
+      // 4) ERGO-SEC-001: top-level getVar.get -> ERROR, branch-local single-use -> WARNING, fail-closed remediation!
+      val branchLocalSrc =
+        """{
+          |  val cond = HEIGHT > 1000
+          |  val ok = if (cond) {
+          |    getVar[Long](0).get > 5L
+          |  } else {
+          |    true
+          |  }
+          |  sigmaProp(ok)
+          |}""".stripMargin
+      val blSec001 = StaticAnalyzer.analyze(branchLocalSrc).filter(_.ruleId == "ERGO-SEC-001")
+      blSec001 should not be empty
+      blSec001.head.severity shouldBe StaticAnalyzer.Warning
+      blSec001.head.remediation should include(".isDefined")
+
+      // 5) Capability profile no longer mislabels CreationInfo as EIP-39
+      val (ciTree, ciBytes) = WargameCatalog.compileV6("{ sigmaProp(SELF.creationInfo._1 > 0) }")
+      val ciProf = ErgoTreeAstAnalyzer.analyzeTree(ciTree, Some(ciBytes)).profile
+      ciProf.primitives should contain("CreationInfo")
+      ciProf.primitives should not contain("CreationInfo(EIP-39)")
     }
 }

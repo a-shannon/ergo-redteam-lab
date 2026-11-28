@@ -38,7 +38,7 @@ object FuzzHarnessGenerator {
       usesDataInputs = source.contains("dataInputs") || astCaps.contains("DataInputs"),
       usesTokens = source.contains(".tokens") || astCaps.contains("Tokens"),
       usesAvlTree = source.contains("AvlTree") || astCaps.contains("AvlTree"),
-      usesCreationInfo = source.contains("creationInfo") || astCaps.contains("CreationInfo(EIP-39)"),
+      usesCreationInfo = source.contains("creationInfo") || astCaps.contains("CreationInfo"),
       usesGetVar = source.contains("getVar") || astCaps.contains("GetVar"),
       registerRefs = regs
     )
@@ -131,10 +131,10 @@ object FuzzHarnessGenerator {
          |        additionalRegisters = Map(ErgoBox.R4 -> ByteArrayConstant(selfBox.id))
          |      )
          |
-         |      val scenario = RedTeamFuzzer.AuditScenario(
+         |      val scenario = RedTeamFuzzer.TxScenario(
          |        name = "${spec.contractName}",
          |        inputBox = selfBox,
-         |        honestOutputs = IndexedSeq(honestOut),
+         |        outputs = IndexedSeq(honestOut),
          |        height = height,
          |        ext = ext,
          |        dataInputs = dataInputs,
