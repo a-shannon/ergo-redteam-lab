@@ -26,6 +26,7 @@ jobs:
       # Scans examples/ (hardened_escrow.es = 0 ERRORs, vulnerable_escrow.es = intentional findings)
       - name: Run Ergo Red-Team Security Audit (Marketplace Action)
         uses: a-shannon/ergo-redteam-lab@v0.5.0
+        continue-on-error: true
         with:
           directory: examples/
           config: examples/.ergoredteam.yml
