@@ -61,7 +61,7 @@ object RedTeamLabApp {
 
   private def runDemo(): Unit = {
     println("=============================================================================================")
-    println("  ERGO RED-TEAM LAB v0.5.0 — 25-MUTATOR FUZZER, 18-RULE SOURCE+AST AUDITOR, LIVE P2S & INIT-FUZZ")
+    println("  ERGO RED-TEAM LAB v0.6.0 — 25-MUTATOR FUZZER, 22-RULE SOURCE+AST AUDITOR, LIVE P2S & INIT-FUZZ")
     println("=============================================================================================")
     val pairs = WargameCatalog.buildAllChallenges()
     pairs.foreach { ch =>

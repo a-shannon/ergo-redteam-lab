@@ -5,7 +5,7 @@ LABEL org.opencontainers.image.source="https://github.com/a-shannon/ergo-redteam
 LABEL org.opencontainers.image.description="ErgoScript + compiled ErgoTree AST & live Mainnet P2S security auditor with SARIF 2.1.0 & 25-mutator fuzzing"
 LABEL org.opencontainers.image.licenses="MIT"
 
-ARG VERSION=0.5.0
+ARG VERSION=0.6.0
 RUN apk add --no-cache curl ca-certificates && \
     mkdir -p /app && \
     curl -fsSL -o /app/ergo-redteam-lab.jar \

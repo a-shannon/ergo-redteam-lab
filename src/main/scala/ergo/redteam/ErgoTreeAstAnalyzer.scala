@@ -34,7 +34,9 @@ object ErgoTreeAstAnalyzer {
     StaticAnalyzer.RuleMeta("ERGO-AST-005", StaticAnalyzer.Warning, "Compiled AST Mutates AvlTree Without Full Equality", "Bytecode calls AvlTree insert/update/remove without an SAvlTree-typed EQ comparison or enabledOperations check pinning successor flags + digest."),
     StaticAnalyzer.RuleMeta("ERGO-AST-006", StaticAnalyzer.Warning, "AvlTree Mutation Without PropositionBytes Lock", "Bytecode mutates an AvlTree without referencing propositionBytes to lock stateful script continuation."),
     StaticAnalyzer.RuleMeta("ERGO-AST-007", StaticAnalyzer.Warning, "Output Token Inspection Without SELF Token Binding", "Bytecode inspects tokens on OUTPUTS without referencing SELF.tokens (or DataInputs), risking token-strip/injection."),
-    StaticAnalyzer.RuleMeta("ERGO-AST-008", StaticAnalyzer.Warning, "ProveDHTuple Without Identity-Point Guard", "Compiled AST contains ProveDHTuple without an Exponentiate/NEQ/identity-point guard against point-at-infinity.")
+    StaticAnalyzer.RuleMeta("ERGO-AST-008", StaticAnalyzer.Warning, "ProveDHTuple Without Identity-Point Guard", "Compiled AST contains ProveDHTuple without an Exponentiate/NEQ/identity-point guard against point-at-infinity."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-009", StaticAnalyzer.Error,   "Compiled AST Contains Tautological or Unbounded AtLeast", "Deserialized ErgoTree AtLeast node has literal threshold <= 0 (always TrueProp) or a dynamic threshold without a > 0 / >= 1 bound."),
+    StaticAnalyzer.RuleMeta("ERGO-AST-010", StaticAnalyzer.Error,   "Compiled AST Contains Identity-Point or Unguarded Dynamic ProveDlog", "Deserialized ErgoTree wraps secp256k1 point-at-infinity in ProveDlog (forged by DLogProverInput(0)) or passes a dynamic GroupElement without an identity-point guard.")
   )
 
   private def walkNodes(root: Any): Seq[Any] = {
@@ -287,17 +289,92 @@ object ErgoTreeAstAnalyzer {
       )
     }
 
+    def isIdentityGroupElement(v: Any): Boolean = resolveConst(v) match {
+      case c: Constant[_] =>
+        c.value match {
+          case ge: sigma.GroupElement => ge.isIdentity
+          case pd: sigma.data.ProveDlog => pd.value.isInfinity
+          case sp: sigma.SigmaProp =>
+            sp.toString.contains("Infinity") || sp.toString.contains("000000000000000000000000000000000000000000000000000000000000000000")
+          case _ => false
+        }
+      case SigmaPropConstant(pd: sigma.data.ProveDlog) => pd.value.isInfinity
+      case pd: sigma.data.ProveDlog                    => pd.value.isInfinity
+      case ge: sigma.GroupElement                      => ge.isIdentity
+      case _                                           => false
+    }
+
     // ERGO-AST-008: ProveDHTuple without identity-point / NEQ / Exponentiate guard
     val hasDh = prims.contains("ProveDHTuple")
     val hasIdentityGuard =
       names.exists(n => n.contains("Exponentiate") || n == "NEQ" || n.contains("GroupGenerator")) ||
-      tree.constants.exists(c => c.tpe == SGroupElement && c.value.toString.contains("Infinity"))
+      tree.constants.exists(isIdentityGroupElement)
     if (hasDh && !hasIdentityGuard) {
       out += StaticAnalyzer.StaticFinding(
         "ERGO-AST-008", StaticAnalyzer.Warning, 1,
         "ProveDHTuple Without Identity-Point Guard",
         "Compiled ErgoTree uses `proveDHTuple` without an observable `NEQ` / `Exponentiate` / point-at-infinity guard.",
         "Reject `pt == groupGenerator.exp(0.toBigInt)` before passing untrusted `GroupElement` values into `proveDHTuple`."
+      )
+    }
+
+    // ERGO-AST-009: Tautological AtLeast(<= 0) ERROR or dynamic AtLeast(k) without GT/GE guard WARNING
+    var emittedAst009Err  = false
+    var emittedAst009Warn = false
+    val hasOrderingGuard  = names.contains("GT") || names.contains("GE")
+    nodes.foreach {
+      case p: Product if p.getClass.getSimpleName == "AtLeast" && p.productArity >= 1 =>
+        resolveConst(p.productElement(0)) match {
+          case c: Constant[_] =>
+            c.value match {
+              case i: Int if i <= 0 && !emittedAst009Err =>
+                emittedAst009Err = true
+                out += StaticAnalyzer.StaticFinding(
+                  "ERGO-AST-009", StaticAnalyzer.Error, 1,
+                  "Compiled AST Contains Tautological AtLeast(<= 0)",
+                  s"Compiled ErgoTree contains `AtLeast($i, ...)` which reduces unconditionally to `TrueProp` (0-signature bypass)!",
+                  "Enforce a strictly positive threshold (`k >= 1`) and pairwise distinct non-identity keys."
+                )
+              case _ => ()
+            }
+          case _ if !hasOrderingGuard && !emittedAst009Warn =>
+            emittedAst009Warn = true
+            out += StaticAnalyzer.StaticFinding(
+              "ERGO-AST-009", StaticAnalyzer.Warning, 1,
+              "Compiled AST Uses Dynamic AtLeast Without Lower Bound",
+              "Compiled ErgoTree evaluates `AtLeast` with a dynamic threshold without any observable `GT`/`GE` lower-bound check.",
+              "Enforce `threshold >= 1 && threshold <= keys.size` before calling `atLeast(threshold, ...)`."
+            )
+          case _ => ()
+        }
+      case _ => ()
+    }
+
+    // ERGO-AST-010: Literal ProveDlog(Infinity) ERROR, or dynamic CreateProveDlog without identity-point guard WARNING
+    val hasConstInfinityDlog = nodes.exists {
+      case SigmaPropConstant(pd: sigma.data.ProveDlog) if pd.value.isInfinity => true
+      case pd: sigma.data.ProveDlog if pd.value.isInfinity                    => true
+      case p: Product if p.getClass.getSimpleName == "CreateProveDlog" && p.productArity >= 1 && isIdentityGroupElement(p.productElement(0)) => true
+      case _ => false
+    }
+    val hasDynamicDlog = nodes.exists {
+      case p: Product if p.getClass.getSimpleName == "CreateProveDlog" && p.productArity >= 1 =>
+        !resolveConst(p.productElement(0)).isInstanceOf[Constant[_]]
+      case _ => false
+    }
+    if (hasConstInfinityDlog) {
+      out += StaticAnalyzer.StaticFinding(
+        "ERGO-AST-010", StaticAnalyzer.Error, 1,
+        "Compiled AST Contains Identity-Point ProveDlog(Infinity)",
+        "Compiled ErgoTree embeds a `ProveDlog` wrapping the `secp256k1` point-at-infinity — trivially forged with `DLogProverInput(0)`!",
+        "Replace the identity point with a valid non-infinity public key and reject `pk == groupGenerator.exp(0.toBigInt)`."
+      )
+    } else if (hasDynamicDlog && !hasIdentityGuard) {
+      out += StaticAnalyzer.StaticFinding(
+        "ERGO-AST-010", StaticAnalyzer.Warning, 1,
+        "Compiled AST Uses Dynamic ProveDlog Without Identity-Point Guard",
+        "Compiled ErgoTree constructs `CreateProveDlog` from a dynamic `GroupElement` without an observable `NEQ` / `Exponentiate` / point-at-infinity guard.",
+        "Reject `pk == groupGenerator.exp(0.toBigInt)` before passing register/context `GroupElement` values into `proveDlog(...)`."
       )
     }
 

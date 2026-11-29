@@ -3,7 +3,7 @@ package ergo.redteam
 /**
   * Static eUTXO Security Analyzer for ErgoScript (`.es`) source files.
   *
-  * Implements 10 high-signal, low-noise Ergo-specific security rules (`ERGO-SEC-001` .. `ERGO-SEC-010`)
+  * Implements 12 high-signal, low-noise Ergo-specific security rules (`ERGO-SEC-001` .. `ERGO-SEC-012`)
   * distilled from real eUTXO audit incidents and Sigma v6 (`sigma-state 6.0.3`) compiler behavior.
   */
 object StaticAnalyzer {
@@ -34,7 +34,9 @@ object StaticAnalyzer {
     RuleMeta("ERGO-SEC-007", Warning, "Unchecked AvlTree Flags or Continuation", "Mutating an AvlTree without pinning enabledOperations or full successor AvlTree equality risks flag downgrade (0x01 -> 0x07), e.g. comparing .digest alone."),
     RuleMeta("ERGO-SEC-008", Warning, "Missing Storage-Rent Creation-Height Freshness Guard", "Long-lived rent/refresh covenant does not constrain OUTPUTS(0).creationInfo._1 >= HEIGHT - margin; EIP-39 only enforces monotonic output.creationHeight >= max(input.creationHeight), which still permits stale un-refreshed creationHeight."),
     RuleMeta("ERGO-SEC-009", Error,   "Unchecked GroupElement Point-at-Infinity", "Using proveDHTuple or GroupElement context vars without guarding against the identity point can weaken discrete-log checks."),
-    RuleMeta("ERGO-SEC-010", Note,    "Unconditional Trivial sigmaProp(true)", "Found literal sigmaProp(true), which allows anyone to spend the box unconditionally if reachable.")
+    RuleMeta("ERGO-SEC-010", Note,    "Unconditional Trivial sigmaProp(true)", "Found literal sigmaProp(true), which allows anyone to spend the box unconditionally if reachable."),
+    RuleMeta("ERGO-SEC-011", Error,   "Tautological or Unbounded atLeast Threshold", "Passing threshold k <= 0 into atLeast(k, props) reduces unconditionally to sigmaProp(true); dynamic register/context thresholds must enforce k >= 1 (and distinct keys)."),
+    RuleMeta("ERGO-SEC-012", Warning, "Unchecked Dynamic proveDlog Point-at-Infinity", "Register- or context-supplied GroupElement passed into proveDlog(...) without an identity-point guard can be forged with DLogProverInput(0) if initialized to Ecp(INF).")
   )
 
   private def stripComments(source: String): IndexedSeq[String] = {
@@ -211,6 +213,52 @@ object StaticAnalyzer {
           "Unconditional Trivial sigmaProp(true)",
           "Found literal `sigmaProp(true)` — verify this cannot short-circuit an OR branch into an anyone-can-spend backdoor.",
           "Guard every branch with explicit state, signature, or hash conditions."
+        )
+      }
+    }
+
+    // ERGO-SEC-011: Tautological atLeast(<= 0, ...) ERROR or unguarded dynamic atLeast(k, ...) WARNING
+    val atLeastRe = """\batLeast\s*\(\s*([^,\n]+)\s*,""".r
+    cleanLines.zipWithIndex.foreach { case (line, idx) =>
+      atLeastRe.findAllMatchIn(line).foreach { m =>
+        val arg = m.group(1).trim
+        if ("""^-?\d+[lL]?$""".r.findFirstIn(arg).isDefined) {
+          val n = arg.stripSuffix("L").stripSuffix("l").toLong
+          if (n <= 0L) {
+            out += StaticFinding(
+              "ERGO-SEC-011", Error, idx + 1,
+              "Tautological atLeast(<= 0) Threshold Bypass",
+              s"Found `atLeast($arg, ...)` — threshold <= 0 reduces unconditionally to `sigmaProp(true)` (0-signature spend bypass)!",
+              "Require a strictly positive threshold (`k >= 1`) and pairwise distinct non-identity guardian public keys."
+            )
+          }
+        } else {
+          val hasPosBound =
+            """>=\s*1\b|>\s*0\b|\bmax\s*\([^)]*1\b""".r.findFirstIn(clean).isDefined
+          if (!hasPosBound) {
+            out += StaticFinding(
+              "ERGO-SEC-011", Warning, idx + 1,
+              "Unbounded Dynamic atLeast Threshold",
+              s"Dynamic threshold `$arg` passed into `atLeast(...)` without an observable `>= 1` / `> 0` lower bound; if initialized to `0`, `atLeast(0, ...)` becomes anyone-can-spend.",
+              "Enforce `threshold >= 1 && threshold <= keys.size` and verify guardian public keys are pairwise distinct and non-identity."
+            )
+          }
+        }
+      }
+    }
+
+    // ERGO-SEC-012: Register- or context-supplied GroupElement passed into proveDlog without identity-point guard
+    val dynGeRe    = """(?:R[4-9]|getVar)\s*\[\s*(?:Coll\s*\[\s*)?GroupElement\b""".r
+    val proveDlogRe = """\bproveDlog\s*\(""".r
+    if (proveDlogRe.findFirstIn(clean).isDefined && dynGeRe.findFirstIn(clean).isDefined) {
+      val hasIdGuard =
+        """exp\s*\(\s*0(?:\.toBigInt)?\s*\)|Infinity|isIdentity|identity|idPt|groupGenerator""".r.findFirstIn(clean).isDefined
+      if (!hasIdGuard) {
+        out += StaticFinding(
+          "ERGO-SEC-012", Warning, firstMatchingLine(cleanLines, proveDlogRe),
+          "Unchecked Dynamic proveDlog Point-at-Infinity",
+          "Contract passes a register- or context-supplied `GroupElement` into `proveDlog(...)` without an identity-point guard (`DLogProverInput(0)` satisfies `proveDlog(Ecp(INF))`).",
+          "Reject `pk == groupGenerator.exp(0.toBigInt)` (or enforce `pk != idPt`) before using register/context keys in `proveDlog(...)`."
         )
       }
     }

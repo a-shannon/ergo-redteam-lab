@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${ERGO_REDTEAM_VERSION:-0.5.0}"
+VERSION="${ERGO_REDTEAM_VERSION:-0.6.0}"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ergo-redteam-lab"
 JAR_PATH="${CACHE_DIR}/ergo-redteam-lab-${VERSION}.jar"
 

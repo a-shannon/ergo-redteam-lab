@@ -55,16 +55,16 @@
 <header>
   <div class="wrap">
     <div class="badges">
-      <span class="badge">v0.5.0 Live on GitHub Marketplace + Docker GHCR</span>
-      <span class="badge green">18 Rules (10 SEC + 8 AST) · init-fuzz 25-Mutator Generator</span>
+      <span class="badge">v0.6.0 Live on GitHub Marketplace + Docker GHCR</span>
+      <span class="badge green">22 Rules (12 SEC + 10 AST) · init-fuzz 25-Mutator Generator</span>
       <span class="badge cyan">30/30 Live Mainnet P2S Calibrated (>964k ERG, 0 FP ERRORs)</span>
     </div>
-    <h1>Ergo Red-Team Lab v0.5.0 — Marketplace Action, Live Mainnet P2S &amp; <code>init-fuzz</code></h1>
+    <h1>Ergo Red-Team Lab v0.6.0 — Marketplace Action, Live Mainnet P2S &amp; <code>init-fuzz</code></h1>
     <p class="sub">
-      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side auditing, drop our <a href="https://github.com/marketplace/actions/ergo-red-team-security-audit" target="_blank" rel="noopener"><strong>GitHub Marketplace Action</strong></a> (<code>uses: a-shannon/ergo-redteam-lab@v0.5.0</code>) to scan an entire <code>contracts/</code> directory into SARIF 2.1.0, or audit any live Ergo Mainnet/Testnet <code>boxId</code> or P2S via <code>audit-live</code> (calibrated across <strong>30 unique live Mainnet contracts > 964,096 ERG + 5 Testnet Sigma v6 covenants = 35 live contracts with 0 false-positive ERRORs</strong>)!
+      Paste <strong>any</strong> ErgoScript (<code>.es</code>) contract below for instant client-side auditing, drop our <a href="https://github.com/marketplace/actions/ergo-red-team-security-audit" target="_blank" rel="noopener"><strong>GitHub Marketplace Action</strong></a> (<code>uses: a-shannon/ergo-redteam-lab@v0.6.0</code>) to scan an entire <code>contracts/</code> directory into SARIF 2.1.0, or audit any live Ergo Mainnet/Testnet <code>boxId</code> or P2S via <code>audit-live</code> (calibrated across <strong>30 unique live Mainnet contracts > 964,096 ERG + 5 Testnet Sigma v6 covenants = 35 live contracts with 0 false-positive ERRORs</strong>)!
     </p>
     <div class="metrics">
-      <div class="metric"><div class="k">Static + AST Rules</div><div class="v">10 SEC + 8 AST</div><div class="s ok">Source + Compiled ErgoTree bytecode</div></div>
+      <div class="metric"><div class="k">Static + AST Rules</div><div class="v">12 SEC + 10 AST</div><div class="s ok">Source + Compiled ErgoTree bytecode</div></div>
       <div class="metric"><div class="k">CI &amp; Distribution</div><div class="v">Marketplace + GHCR</div><div class="s ok">SARIF 2.1.0 + Docker + pre-commit hook</div></div>
       <div class="metric"><div class="k">Live On-Chain Audit</div><div class="v">30/30 Mainnet P2S</div><div class="s ok">>964k ERG calibrated (0.0% FP ERROR)</div></div>
       <div class="metric"><div class="k">Automated Mutators</div><div class="v">25 Attacks</div><div class="s">init-fuzz generator + 6 CTF classes</div></div>
@@ -80,25 +80,25 @@
       <div class="btn-row" style="margin:0;">
         <button class="btn sec" onclick="loadSample('vuln')">Load Vulnerable Example</button>
         <button class="btn ok" onclick="loadSample('hard')">Load Hardened Example</button>
-        <button class="btn cyan" onclick="runStaticAudit()">Run 10 ERGO-SEC Rules →</button>
+        <button class="btn cyan" onclick="runStaticAudit()">Run 12 ERGO-SEC Rules →</button>
       </div>
     </div>
     <div class="grid2">
       <div>
         <textarea id="es-input" oninput="runStaticAudit()"></textarea>
-        <h3 style="margin-top:12px;font-size:14px;">1-Line GitHub Action, <code>init-fuzz</code> Generator &amp; Live Mainnet CLI (v0.5.0)</h3>
+        <h3 style="margin-top:12px;font-size:14px;">1-Line GitHub Action, <code>init-fuzz</code> Generator &amp; Live Mainnet CLI (v0.6.0)</h3>
         <pre id="cli-snippet"># 1-line GitHub Marketplace Action (SARIF 2.1.0 Code Scanning):
-- uses: a-shannon/ergo-redteam-lab@v0.5.0
+- uses: a-shannon/ergo-redteam-lab@v0.6.0
   with: { directory: contracts, fail-on-error: true }
 
 # Or run via Docker (GHCR, zero local Java setup):
-docker run --rm -v "$PWD:/workspace" ghcr.io/a-shannon/ergo-redteam-lab:0.5.0 audit-dir /workspace/contracts --fail-on-error
+docker run --rm -v "$PWD:/workspace" ghcr.io/a-shannon/ergo-redteam-lab:0.6.0 audit-dir /workspace/contracts --fail-on-error
 
 # Generate a ready-to-run 25-mutator ScalaTest Red-Team suite for YOUR contract:
-java -jar ergo-redteam-lab-0.5.0.jar init-fuzz contracts/my_vault.es --out MyVaultRedTeamFuzzSpec.scala
+java -jar ergo-redteam-lab-0.6.0.jar init-fuzz contracts/my_vault.es --out MyVaultRedTeamFuzzSpec.scala
 
 # Copyable README badge:
-[![Audited by Ergo Red-Team](https://img.shields.io/badge/Audited_by-Ergo_Red--Team_v0.5-38bdf8?logo=github)](https://github.com/marketplace/actions/ergo-red-team-security-audit)</pre>
+[![Audited by Ergo Red-Team](https://img.shields.io/badge/Audited_by-Ergo_Red--Team_v0.6-38bdf8?logo=github)](https://github.com/marketplace/actions/ergo-red-team-security-audit)</pre>
       </div>
       <div>
         <div id="static-badge" style="margin-bottom:10px;"></div>
@@ -209,12 +209,23 @@ function runStaticAudit() {
   cleanLines.forEach((l, i) => {
     if (/sigmaProp\s*\(\s*true\s*\)/.test(l))
       findings.push({ id: 'ERGO-SEC-010', sev: 'NOTE', line: i + 1, title: 'Unconditional Trivial sigmaProp(true)', fix: 'Verify branch cannot short-circuit an OR condition.' });
+    for (const m of l.matchAll(/\batLeast\s*\(\s*([^,\n]+)\s*,/g)) {
+      const arg = m[1].trim();
+      if (/^-?\d+[lL]?$/.test(arg)) {
+        if (parseInt(arg, 10) <= 0)
+          findings.push({ id: 'ERGO-SEC-011', sev: 'ERROR', line: i + 1, title: 'Tautological atLeast(<= 0) Threshold Bypass', fix: 'Enforce threshold >= 1 and pairwise distinct non-identity keys.' });
+      } else if (!/>=\s*1\b|>\s*0\b|\bmax\s*\([^)]*1\b/.test(clean)) {
+        findings.push({ id: 'ERGO-SEC-011', sev: 'WARNING', line: i + 1, title: 'Unbounded Dynamic atLeast Threshold', fix: 'Enforce threshold >= 1 && threshold <= keys.size before atLeast(...).' });
+      }
+    }
   });
+  if (/\bproveDlog\s*\(/.test(clean) && /(?:R[4-9]|getVar)\s*\[\s*(?:Coll\s*\[\s*)?GroupElement\b/.test(clean) && !/exp\s*\(\s*0(?:\.toBigInt)?\s*\)|Infinity|isIdentity|identity|idPt|groupGenerator/.test(clean))
+    findings.push({ id: 'ERGO-SEC-012', sev: 'WARNING', line: firstLine(cleanLines, /\bproveDlog\s*\(/), title: 'Unchecked Dynamic proveDlog Point-at-Infinity', fix: 'Reject pk == groupGenerator.exp(0.toBigInt) before passing register/context keys into proveDlog(...).' });
 
   const errs = findings.filter(f => f.sev === 'ERROR').length;
   const warns = findings.filter(f => f.sev === 'WARNING').length;
   document.getElementById('static-badge').innerHTML = findings.length === 0
-    ? `<span class="pill safe">✔ CLEAN · 0 ERRORs · 0 WARNINGs ACROSS ALL 10 ERGO-SEC RULES</span>`
+    ? `<span class="pill safe">✔ CLEAN · 0 ERRORs · 0 WARNINGs ACROSS ALL 12 ERGO-SEC RULES</span>`
     : `<span class="pill ${errs > 0 ? 'breach' : 'warn'}">${errs} ERROR(s) · ${warns} WARNING(s) DETECTED</span>`;
   document.getElementById('static-results').innerHTML = findings.length === 0
     ? `<div class="mut-row"><span style="color:#86efac;">No static eUTXO traps found! Ready for Sigma v6 compilation and 25-mutator fuzzing via CLI.</span></div>`

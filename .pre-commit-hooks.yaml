@@ -1,6 +1,6 @@
 - id: ergo-redteam-audit
   name: Ergo Red-Team Security Audit (.es)
-  description: Audit staged ErgoScript (.es) contracts with ergo-redteam-lab (18 source + compiled ErgoTree AST rules)
+  description: Audit staged ErgoScript (.es) contracts with ergo-redteam-lab (22 source + compiled ErgoTree AST rules)
   entry: scripts/pre-commit-ergo-redteam.sh
   language: script
   files: '\.es$'

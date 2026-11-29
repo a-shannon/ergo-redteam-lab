@@ -1,6 +1,6 @@
-# Ergo Mainnet & Testnet Bytecode Calibration Benchmark (`ergo-redteam-lab v0.5.0`)
+# Ergo Mainnet & Testnet Bytecode Calibration Benchmark (`ergo-redteam-lab v0.6.0`)
 
-**Measured:** 2026-11-28 via read-only `java -jar ergo-redteam-lab-0.5.0.jar audit-live <boxId> --network mainnet` against `https://api.ergoplatform.com` (Mainnet height `#1,926,271`) and `audit-p2s` against 5 live deployed Ergo Testnet Sigma v6 covenants (**35 unique live on-chain contracts total**).
+**Measured:** 2026-11-29 via read-only `java -jar ergo-redteam-lab-0.6.0.jar audit-live <boxId> --network mainnet` against `https://api.ergoplatform.com` across the 30 unique live Mainnet P2S boxes (`> 964,096 ERG`) and `audit-p2s` against 5 live deployed Ergo Testnet Sigma v6 covenants (**35 unique live on-chain contracts total**).
 
 > **Responsible Disclosure Policy:** This benchmark records **only** public compiled bytecode capability profiles, ErgoTree header versions, byte sizes, and rule calibration telemetry (parse/crash rate and false-positive `ERROR` rate). No uncoordinated third-party vulnerability claims are published here.
 
@@ -43,8 +43,8 @@
 
 ### Mainnet Calibration Telemetry
 - **Deserialization & AST Walk Success Rate:** **30 / 30 (100%)** across `v0`: 18, `v1`: 3, `v3`: 9, spanning **54 B to 3,382 B**.
-- **False-Positive `ERROR` Rate (`ERGO-AST-001..008`):** **0 / 30 (0.0%)** — zero `--fail-on-error` false breaks on production Mainnet contracts.
-- **Advisory `WARNING` Telemetry:** 10 non-blocking advisory warning(s) across 30 live Mainnet contracts (never failing strict CI gates).
+- **False-Positive `ERROR` Rate (`ERGO-AST-001..010`):** **0 / 30 (0.0%)** — zero `--fail-on-error` false breaks on production Mainnet contracts.
+- **Advisory `WARNING` Telemetry:** 16 non-blocking advisory warning(s) across 30 live Mainnet contracts (`9 ERGO-AST-004`, `6 ERGO-AST-010`, `1 ERGO-AST-002` — never failing strict CI gates).
 
 ---
 
@@ -64,11 +64,11 @@
 
 ```bash
 # Audit any live Mainnet boxId or P2S address directly (read-only):
-java -jar ergo-redteam-lab-0.5.0.jar audit-live 63c38a6831e61f0d355539e0612c9887fed476331bf586fe4e4ce205f4bc27c5 --network mainnet
+java -jar ergo-redteam-lab-0.6.0.jar audit-live 63c38a6831e61f0d355539e0612c9887fed476331bf586fe4e4ce205f4bc27c5 --network mainnet
 
 # Or run via Docker (GHCR):
-docker run --rm ghcr.io/a-shannon/ergo-redteam-lab:0.5.0 audit-live 63c38a6831e61f0d355539e0612c9887fed476331bf586fe4e4ce205f4bc27c5 --network mainnet
+docker run --rm ghcr.io/a-shannon/ergo-redteam-lab:0.6.0 audit-live 63c38a6831e61f0d355539e0612c9887fed476331bf586fe4e4ce205f4bc27c5 --network mainnet
 
 # Audit an entire directory of .es contracts into ONE unified SARIF 2.1.0 report:
-java -jar ergo-redteam-lab-0.5.0.jar audit-dir examples/ --sarif report.sarif --report-html report.html
+java -jar ergo-redteam-lab-0.6.0.jar audit-dir examples/ --sarif report.sarif --report-html report.html
 ```

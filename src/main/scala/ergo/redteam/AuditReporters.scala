@@ -85,7 +85,7 @@ object AuditReporters {
        |      "tool": {
        |        "driver": {
        |          "name": "ergo-redteam-lab",
-       |          "version": "0.5.0",
+       |          "version": "0.6.0",
        |          "informationUri": "https://github.com/a-shannon/ergo-redteam-lab",
        |          "rules": [
        |$allRules
@@ -121,7 +121,7 @@ object AuditReporters {
 
     s"""{
        |  "tool": "ergo-redteam-lab",
-       |  "version": "0.5.0",
+       |  "version": "0.6.0",
        |  "target": ${escJson(target)},
        |  "compiled": ${ergoTreeBytesOpt.isDefined},
        |  "ergoTreeBytes": ${ergoTreeBytesOpt.map(_.toString).getOrElse("null")},
@@ -147,7 +147,7 @@ object AuditReporters {
       fuzzReports: Seq[RedTeamFuzzer.AuditReport] = Seq.empty
   ): String = {
     val staticRows = if (staticFindings.isEmpty) {
-      """<tr><td colspan="4" style="color:#86efac;">No static eUTXO security issues detected across all 10 ERGO-SEC rules.</td></tr>"""
+      """<tr><td colspan="4" style="color:#86efac;">No static eUTXO security issues detected across all 12 ERGO-SEC rules.</td></tr>"""
     } else {
       staticFindings.map { f =>
         val col = f.severity match {
@@ -181,7 +181,7 @@ object AuditReporters {
        |Sigma v6 ErgoTree: <b>${ergoTreeBytesOpt.map(b => s"$b bytes").getOrElse("Not compiled / template constants missing")}</b><br>
        |Testnet P2S: <code>${escHtml(testnetP2sOpt.getOrElse("n/a"))}</code><br>
        |Mainnet P2S: <code>${escHtml(mainnetP2sOpt.getOrElse("n/a"))}</code></div>
-       |<h2>Static &amp; Compiled AST Security Analysis (18 Rules)</h2>
+       |<h2>Static &amp; Compiled AST Security Analysis (22 Rules)</h2>
        |<table><thead><tr><th>Rule</th><th>Severity</th><th>Line</th><th>Finding &amp; Remediation</th></tr></thead><tbody>$staticRows</tbody></table>
        |$fuzzRows
        |</div></body></html>""".stripMargin
@@ -226,7 +226,7 @@ object AuditReporters {
        |      "tool": {
        |        "driver": {
        |          "name": "ergo-redteam-lab",
-       |          "version": "0.5.0",
+       |          "version": "0.6.0",
        |          "informationUri": "https://github.com/a-shannon/ergo-redteam-lab",
        |          "rules": [
        |$staticRuleObjs
@@ -252,7 +252,7 @@ object AuditReporters {
     }.mkString(",\n")
     s"""{
        |  "tool": "ergo-redteam-lab",
-       |  "version": "0.5.0",
+       |  "version": "0.6.0",
        |  "rootDirectory": ${escJson(rootDir.replace("\\", "/"))},
        |  "filesScanned": ${fileFindings.size},
        |  "totalFindings": ${fileFindings.map(_._3.size).sum},

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g. 0.5.0)'
+        description: 'Release version without leading v (e.g. 0.6.0)'
         required: false
-        default: '0.5.0'
+        default: '0.6.0'
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
             TAG="${{ github.event.release.tag_name }}"
             echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=${{ inputs.version || '0.5.0' }}" >> "$GITHUB_OUTPUT"
+            echo "version=${{ inputs.version || '0.6.0' }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Log in to GitHub Container Registry

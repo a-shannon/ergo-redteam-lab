@@ -109,7 +109,7 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
         "examples/vulnerable_escrow.es" -> StaticAnalyzer.analyze(new String(Files.readAllBytes(Paths.get("examples/vulnerable_escrow.es")), StandardCharsets.UTF_8)),
         "examples/hardened_escrow.es"   -> StaticAnalyzer.analyze(new String(Files.readAllBytes(Paths.get("examples/hardened_escrow.es")), StandardCharsets.UTF_8))
       ))
-      multiSarif should include(""""version": "0.5.0"""")
+      multiSarif should include(""""version": "0.6.0"""")
       multiSarif should include("ERGO-AST-006")
       multiSarif should include("ERGO-AST-008")
       multiSarif should include("examples/vulnerable_escrow.es")
@@ -259,5 +259,66 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
           |}""".stripMargin
       val (sibUnauthTree, sibUnauthBytes) = WargameCatalog.compileV6(siblingUnauthSrc)
       ErgoTreeAstAnalyzer.analyzeTree(sibUnauthTree, Some(sibUnauthBytes)).findings.map(_.ruleId) should contain("ERGO-AST-003")
+
+      // 7) v0.6.0 ERGO-SEC-011 / ERGO-AST-009: Tautological atLeast(0) ERROR, dynamic unguarded WARNING, guarded CLEAN
+      val tautAtLeastSrc =
+        """{
+          |  val g1 = SELF.R4[GroupElement].get
+          |  val g2 = SELF.R5[GroupElement].get
+          |  atLeast(0, Coll(proveDlog(g1), proveDlog(g2)))
+          |}""".stripMargin
+      val tautSec = StaticAnalyzer.analyze(tautAtLeastSrc).filter(_.ruleId == "ERGO-SEC-011")
+      tautSec should not be empty
+      tautSec.head.severity shouldBe StaticAnalyzer.Error
+      val (tautTree, tautBytes) = WargameCatalog.compileV6(tautAtLeastSrc)
+      val tautAstRules = ErgoTreeAstAnalyzer.analyzeTree(tautTree, Some(tautBytes)).findings.map(_.ruleId)
+      (tautAstRules.contains("ERGO-AST-009") || tautAstRules.contains("ERGO-AST-001")) shouldBe true
+
+      val dynUnguardedAtLeastSrc =
+        """{
+          |  val k  = SELF.R4[Int].get
+          |  val g1 = SELF.R5[GroupElement].get
+          |  val g2 = SELF.R6[GroupElement].get
+          |  atLeast(k, Coll(proveDlog(g1), proveDlog(g2)))
+          |}""".stripMargin
+      val dynSec = StaticAnalyzer.analyze(dynUnguardedAtLeastSrc).filter(_.ruleId == "ERGO-SEC-011")
+      dynSec should not be empty
+      dynSec.head.severity shouldBe StaticAnalyzer.Warning
+      val (dynTree, dynBytes) = WargameCatalog.compileV6(dynUnguardedAtLeastSrc)
+      ErgoTreeAstAnalyzer.analyzeTree(dynTree, Some(dynBytes)).findings.map(_.ruleId) should contain("ERGO-AST-009")
+
+      val dynGuardedAtLeastSrc =
+        """{
+          |  val idPt = groupGenerator.exp(0.toBigInt)
+          |  val k    = SELF.R4[Int].get
+          |  val g1   = SELF.R5[GroupElement].get
+          |  val g2   = SELF.R6[GroupElement].get
+          |  sigmaProp(k >= 1 && k <= 2 && g1 != idPt && g2 != idPt && g1 != g2) &&
+          |    atLeast(k, Coll(proveDlog(g1), proveDlog(g2)))
+          |}""".stripMargin
+      StaticAnalyzer.analyze(dynGuardedAtLeastSrc).map(_.ruleId) should not contain("ERGO-SEC-011")
+      StaticAnalyzer.analyze(dynGuardedAtLeastSrc).map(_.ruleId) should not contain("ERGO-SEC-012")
+      val (guardTree, guardBytes) = WargameCatalog.compileV6(dynGuardedAtLeastSrc)
+      ErgoTreeAstAnalyzer.analyzeTree(guardTree, Some(guardBytes)).findings.map(_.ruleId) should not contain("ERGO-AST-009")
+      ErgoTreeAstAnalyzer.analyzeTree(guardTree, Some(guardBytes)).findings.map(_.ruleId) should not contain("ERGO-AST-010")
+
+      // 8) v0.6.0 ERGO-SEC-012 / ERGO-AST-010: Identity-point proveDlog(Ecp(INF)) ERROR & unguarded dynamic proveDlog WARNING
+      val infGe: sigma.GroupElement = sigma.data.CGroupElement(sigma.crypto.CryptoConstants.dlogGroup.identity)
+      val infConstEnv = Map("pk" -> sigma.data.CAnyValue(infGe))
+      val (infTree, infBytes) = WargameCatalog.compileV6("{ proveDlog(pk) }", infConstEnv)
+      val infAst = ErgoTreeAstAnalyzer.analyzeTree(infTree, Some(infBytes)).findings.filter(_.ruleId == "ERGO-AST-010")
+      infAst should not be empty
+      infAst.head.severity shouldBe StaticAnalyzer.Error
+
+      val dynDlogSrc =
+        """{
+          |  val pk = SELF.R4[GroupElement].get
+          |  proveDlog(pk)
+          |}""".stripMargin
+      StaticAnalyzer.analyze(dynDlogSrc).map(_.ruleId) should contain("ERGO-SEC-012")
+      val (dynDlogTree, dynDlogBytes) = WargameCatalog.compileV6(dynDlogSrc)
+      val dynDlogAst = ErgoTreeAstAnalyzer.analyzeTree(dynDlogTree, Some(dynDlogBytes)).findings.filter(_.ruleId == "ERGO-AST-010")
+      dynDlogAst should not be empty
+      dynDlogAst.head.severity shouldBe StaticAnalyzer.Warning
     }
 }
