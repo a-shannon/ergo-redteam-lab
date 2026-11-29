@@ -214,5 +214,50 @@ class RedTeamLabSpec extends AnyFlatSpec with Matchers {
       val ciProf = ErgoTreeAstAnalyzer.analyzeTree(ciTree, Some(ciBytes)).profile
       ciProf.primitives should contain("CreationInfo")
       ciProf.primitives should not contain("CreationInfo(EIP-39)")
+
+      // 6) ERGO-AST-003 lexical ValDef scope: sibling BlockValue slot reuse MUST NOT cause false positive OR false negative
+      val siblingAuthSrc =
+        """{
+          |  val mode = getVar[Long](0).getOrElse(0L)
+          |  val branchA = if (mode == 0L && CONTEXT.dataInputs.size > 0) {
+          |    val oracle = CONTEXT.dataInputs(0)
+          |    oracle.tokens.size > 0 && oracle.tokens(0)._1 == oracleNft && oracle.R4[Long].getOrElse(0L) > 0L
+          |  } else {
+          |    false
+          |  }
+          |  val branchB = if (mode == 1L) {
+          |    val localA = SELF.value
+          |    val localB = SELF.creationInfo._1
+          |    localA > 0L && localB > 0
+          |  } else {
+          |    false
+          |  }
+          |  sigmaProp(branchA || branchB)
+          |}""".stripMargin
+      val (sibAuthTree, sibAuthBytes) = WargameCatalog.compileV6(
+        siblingAuthSrc,
+        Map("oracleNft" -> sigma.data.CAnyValue(sigma.Extensions.ArrayOps(WargameCatalog.SingletonNft).toColl))
+      )
+      ErgoTreeAstAnalyzer.analyzeTree(sibAuthTree, Some(sibAuthBytes)).findings.map(_.ruleId) should not contain "ERGO-AST-003"
+
+      val siblingUnauthSrc =
+        """{
+          |  val mode = getVar[Long](0).getOrElse(0L)
+          |  val branchA = if (mode == 0L && CONTEXT.dataInputs.size > 0) {
+          |    val oracle = CONTEXT.dataInputs(0)
+          |    oracle.R4[Long].getOrElse(0L) > 0L
+          |  } else {
+          |    false
+          |  }
+          |  val branchB = if (mode == 1L) {
+          |    val selfBox = SELF
+          |    selfBox.tokens.size > 0
+          |  } else {
+          |    false
+          |  }
+          |  sigmaProp(branchA || branchB)
+          |}""".stripMargin
+      val (sibUnauthTree, sibUnauthBytes) = WargameCatalog.compileV6(siblingUnauthSrc)
+      ErgoTreeAstAnalyzer.analyzeTree(sibUnauthTree, Some(sibUnauthBytes)).findings.map(_.ruleId) should contain("ERGO-AST-003")
     }
 }

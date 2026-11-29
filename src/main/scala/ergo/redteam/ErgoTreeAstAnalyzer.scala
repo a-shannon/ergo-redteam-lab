@@ -141,53 +141,80 @@ object ErgoTreeAstAnalyzer {
       )
     }
 
-    // ERGO-AST-003: DataInputs read without checking .tokens on a DataInputs-derived box (never silenced by SELF.tokens!)
+    // ERGO-AST-003: DataInputs read without checking .tokens on a DataInputs-derived box (lexically scoped, never silenced by SELF.tokens!)
     val readsDataInputs = prims.contains("DataInputs")
-    val checksTokens    = prims.contains("Tokens")
-    val valDefs: Map[Int, Any] = nodes.collect { case vd: ValDef => vd.id -> vd.rhs }.toMap
-    val dataInputLambdaIds = scala.collection.mutable.HashSet.empty[Int]
-    def isDataInputDerived(node: Any, seen: Set[Int] = Set.empty): Boolean = node match {
+    val checksTokens = prims.contains("Tokens")
+    def isDataInputDerived(node: Any, env: Map[Int, Any], lambdaIds: Set[Int], seen: Set[Int] = Set.empty): Boolean = node match {
       case null => false
       case vu: ValUse[_] =>
-        if (dataInputLambdaIds.contains(vu.valId)) true
+        if (lambdaIds.contains(vu.valId)) true
         else if (seen.contains(vu.valId)) false
-        else valDefs.get(vu.valId).exists(rhs => isDataInputDerived(rhs, seen + vu.valId))
+        else env.get(vu.valId).exists(rhs => isDataInputDerived(rhs, env, lambdaIds, seen + vu.valId))
       case mc: MethodCall =>
-        mc.method.name == "dataInputs" || isDataInputDerived(mc.obj, seen)
+        mc.method.name == "dataInputs" || isDataInputDerived(mc.obj, env, lambdaIds, seen)
+      case bv: BlockValue =>
+        var curEnv = env
+        var curLambdaIds = lambdaIds
+        bv.items.foreach {
+          case vd: ValDef =>
+            curEnv = curEnv + (vd.id -> vd.rhs)
+            curLambdaIds = curLambdaIds - vd.id
+          case _ => ()
+        }
+        isDataInputDerived(bv.result, curEnv, curLambdaIds, seen)
       case p: Product =>
         val nm = p.getClass.getSimpleName
         if (nm == "DataInputs") true
         else if ((nm == "ByIndex" || nm == "OptionGet" || nm == "OptionGetOrElse" || nm == "Filter" || nm == "Slice" || nm == "Take" || nm == "Drop") && p.productArity >= 1)
-          isDataInputDerived(p.productElement(0), seen)
+          isDataInputDerived(p.productElement(0), env, lambdaIds, seen)
         else if (nm == "If" && p.productArity >= 3)
-          isDataInputDerived(p.productElement(1), seen) || isDataInputDerived(p.productElement(2), seen)
+          isDataInputDerived(p.productElement(1), env, lambdaIds, seen) || isDataInputDerived(p.productElement(2), env, lambdaIds, seen)
         else false
       case _ => false
     }
-    if (readsDataInputs) {
-      var changed = true
-      while (changed) {
-        changed = false
-        nodes.foreach {
-          case p: Product if p.productArity >= 2 && isDataInputDerived(p.productElement(0)) =>
-            p.productIterator.drop(1).foreach {
-              case fv: FuncValue =>
-                fv.args.foreach { case (argId, tpe) =>
-                  if (tpe == SBox && dataInputLambdaIds.add(argId)) changed = true
-                }
-              case _ => ()
-            }
-          case _ => ()
+    def hasLexicalDataInputTokenCheck(node: Any, env: Map[Int, Any], lambdaIds: Set[Int]): Boolean = node match {
+      case null => false
+      case bv: BlockValue =>
+        var curEnv = env
+        var curLambdaIds = lambdaIds
+        var found  = false
+        bv.items.foreach {
+          case vd: ValDef =>
+            if (!found && hasLexicalDataInputTokenCheck(vd.rhs, curEnv, curLambdaIds)) found = true
+            curEnv = curEnv + (vd.id -> vd.rhs)
+            curLambdaIds = curLambdaIds - vd.id
+          case other =>
+            if (!found && hasLexicalDataInputTokenCheck(other, curEnv, curLambdaIds)) found = true
         }
-      }
+        found || hasLexicalDataInputTokenCheck(bv.result, curEnv, curLambdaIds)
+      case mc: MethodCall =>
+        (mc.method.name == "tokens" && isDataInputDerived(mc.obj, env, lambdaIds)) ||
+          hasLexicalDataInputTokenCheck(mc.obj, env, lambdaIds) ||
+          mc.args.exists(a => hasLexicalDataInputTokenCheck(a, env, lambdaIds))
+      case p: Product =>
+        val nm = p.getClass.getSimpleName
+        if (nm.contains("ExtractBoxTokens") && p.productArity >= 1 && isDataInputDerived(p.productElement(0), env, lambdaIds)) {
+          true
+        } else {
+          val extraLambdaIds: Set[Int] =
+            if (p.productArity >= 2 && isDataInputDerived(p.productElement(0), env, lambdaIds)) {
+              p.productIterator.drop(1).collect { case fv: FuncValue =>
+                fv.args.collect { case (argId, tpe) if tpe == SBox => argId }
+              }.flatten.toSet
+            } else Set.empty
+          p.productIterator.exists {
+            case fv: FuncValue =>
+              val nextEnv = env -- fv.args.map(_._1)
+              hasLexicalDataInputTokenCheck(fv.body, nextEnv, lambdaIds ++ extraLambdaIds)
+            case child =>
+              hasLexicalDataInputTokenCheck(child, env, lambdaIds)
+          }
+        }
+      case seq: Iterable[_] => seq.exists(c => hasLexicalDataInputTokenCheck(c, env, lambdaIds))
+      case arr: Array[_]    => arr.exists(c => hasLexicalDataInputTokenCheck(c, env, lambdaIds))
+      case _                => false
     }
-    val dataInputTokenChecked = readsDataInputs && nodes.exists {
-      case p: Product if p.getClass.getSimpleName.contains("ExtractBoxTokens") && p.productArity >= 1 =>
-        isDataInputDerived(p.productElement(0))
-      case mc: MethodCall if mc.method.name == "tokens" =>
-        isDataInputDerived(mc.obj)
-      case _ => false
-    }
+    val dataInputTokenChecked = readsDataInputs && hasLexicalDataInputTokenCheck(tree.root, Map.empty, Set.empty)
     if (readsDataInputs && !dataInputTokenChecked) {
       out += StaticAnalyzer.StaticFinding(
         "ERGO-AST-003", StaticAnalyzer.Error, 1,
